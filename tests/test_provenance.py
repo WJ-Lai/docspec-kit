@@ -1,16 +1,18 @@
 """Cross-stage regression cases. All approvals here are synthetic test fixtures."""
-from contextlib import redirect_stderr, redirect_stdout
-from io import StringIO
+
 import json
-from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
 
 
 class LinkedReview(unittest.TestCase):
     def invoke(self, *argv, code=0):
         from docspec.cli import main
+
         with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
             result = main(list(map(str, argv)))
             self.assertEqual(result, code, (argv, out.getvalue(), err.getvalue()))
@@ -32,21 +34,45 @@ class LinkedReview(unittest.TestCase):
         self.candidate = self.draft / "candidate.md"
         self.folder = self.base / "评审"
         self.output = self.base / "通过.md"
-        self.invoke("design", self.work, "--original", self.orig, "--template", "guide",
-                    "--task", "增补上限", "--facts", self.facts, "--out", self.prompt)
+        self.invoke(
+            "design",
+            self.work,
+            "--original",
+            self.orig,
+            "--template",
+            "guide",
+            "--task",
+            "增补上限",
+            "--facts",
+            self.facts,
+            "--out",
+            self.prompt,
+        )
         self.write_answer([])
 
     def write_answer(self, pending):
-        data = dict(design="变更说明", pending=pending, risks=[],
-                    candidate=self.sample.read_text(encoding="utf-8"))
+        data = dict(
+            design="变更说明",
+            pending=pending,
+            risks=[],
+            candidate=self.sample.read_text(encoding="utf-8"),
+        )
         self.answer.write_text(json.dumps(data), encoding="utf-8")
 
     def unpack(self, code=0):
         self.invoke("unpack", self.answer, self.draft, "--prompt", self.prompt, code=code)
 
     def review(self, candidate=None, template="guide", code=0):
-        self.invoke("review", self.work, self.orig, candidate or self.candidate,
-                    self.folder, "--template", template, code=code)
+        self.invoke(
+            "review",
+            self.work,
+            self.orig,
+            candidate or self.candidate,
+            self.folder,
+            "--template",
+            template,
+            code=code,
+        )
         self.assertEqual(self.folder.exists(), code == 0)
 
     def approve(self):
@@ -57,8 +83,16 @@ class LinkedReview(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
 
     def apply(self, work=None, code=0):
-        self.invoke("apply", work or self.work, self.orig, self.folder, self.output,
-                    "--template", "guide", code=code)
+        self.invoke(
+            "apply",
+            work or self.work,
+            self.orig,
+            self.folder,
+            self.output,
+            "--template",
+            "guide",
+            code=code,
+        )
         self.assertEqual(self.output.exists(), code == 0)
 
     def test_pending_blocks_even_renamed_draft(self):
@@ -78,8 +112,9 @@ class LinkedReview(unittest.TestCase):
         with (other / "input/templates/guide.md").open("a", encoding="utf-8") as f:
             f.write("\n新增栏目\n")
         self.invoke("prepare", other)
-        shutil.copytree(self.work / "extract/responses", other / "extract/responses",
-                        dirs_exist_ok=True)
+        shutil.copytree(
+            self.work / "extract/responses", other / "extract/responses", dirs_exist_ok=True
+        )
         self.invoke("collect", other)
         token = self.invoke("inspect", other).split()[-1]
         self.invoke("build", other, "--approve", token)
@@ -96,8 +131,9 @@ class LinkedReview(unittest.TestCase):
         self.review(xml, code=2)
 
     def test_wrong_format_or_modified_prompt_leaves_no_draft(self):
-        self.invoke("unpack", self.answer, self.draft, "--prompt", self.prompt,
-                    "--format", "xml", code=2)
+        self.invoke(
+            "unpack", self.answer, self.draft, "--prompt", self.prompt, "--format", "xml", code=2
+        )
         self.assertFalse(self.draft.exists())
         self.prompt.write_bytes(b"changed")
         self.unpack(code=2)
@@ -111,8 +147,15 @@ class LinkedReview(unittest.TestCase):
     def test_check_before_review_then_before_export(self):
         self.unpack()
         self.review(template="practice", code=2)
-        for f in (self.orig, self.facts, self.prompt, self.task, self.draft / "design.md",
-                  self.draft / "draft.json", self.candidate):
+        for f in (
+            self.orig,
+            self.facts,
+            self.prompt,
+            self.task,
+            self.draft / "design.md",
+            self.draft / "draft.json",
+            self.candidate,
+        ):
             with self.subTest(stage="review", path=f):
                 data = f.read_bytes()
                 f.write_bytes(data + b"changed")
@@ -120,8 +163,15 @@ class LinkedReview(unittest.TestCase):
                 f.write_bytes(data)
         self.review()
         self.approve()
-        for f in (self.orig, self.facts, self.prompt, self.task, self.draft / "design.md",
-                  self.draft / "draft.json", self.candidate):
+        for f in (
+            self.orig,
+            self.facts,
+            self.prompt,
+            self.task,
+            self.draft / "design.md",
+            self.draft / "draft.json",
+            self.candidate,
+        ):
             with self.subTest(stage="apply", path=f):
                 data = f.read_bytes()
                 f.unlink()

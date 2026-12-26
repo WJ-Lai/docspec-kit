@@ -8,7 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 MANUAL = {"id": "M-1", "severity": "warning", "text": "核对处理顺序", "check": {"kind": "manual"}}
-FORBID = {"id": "W-1", "severity": "error", "text": "避免旧词", "check": {"kind": "forbid", "term": "旧词"}}
+FORBID = {
+    "id": "W-1",
+    "severity": "error",
+    "text": "避免旧词",
+    "check": {"kind": "forbid", "term": "旧词"},
+}
 
 
 class ReviewTests(unittest.TestCase):
@@ -60,9 +65,15 @@ class ReviewTests(unittest.TestCase):
 
     def test_missing_extra_pending_stale_duplicate_and_unknown_approvals(self):
         form = self.prepare()
-        cid, = form["decisions"]
-        for values in ({}, {"fake": "approve"}, {cid: "approve", "extra": "reject"},
-                       {cid: True}, {cid: "pending"}, {cid: "yes"}):
+        (cid,) = form["decisions"]
+        for values in (
+            {},
+            {"fake": "approve"},
+            {cid: "approve", "extra": "reject"},
+            {cid: True},
+            {cid: "pending"},
+            {cid: "yes"},
+        ):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 self.form.write_text(json.dumps(dict(form, decisions=values)), encoding="utf-8")
                 self.export()
@@ -86,6 +97,19 @@ class ReviewTests(unittest.TestCase):
         form["manual_checked"] = True
         self.answer(form, "approve")
         self.assertEqual(self.export(), "新\n")
+
+    def test_manual_checks_include_applicability_exceptions_and_reference(self):
+        rule = dict(
+            MANUAL,
+            scope="仅限操作步骤",
+            exceptions="撤销操作例外",
+            source={"file": "guideline.md", "line": 28},
+        )
+        self.prepare(rules=[rule])
+        for name in ("review.html", "review.md"):
+            page = (self.folder / name).read_text(encoding="utf-8")
+            for term in ("仅限操作步骤", "撤销操作例外", "guideline.md", "L28"):
+                self.assertIn(term, page)
 
     def test_reject_changed_original_rule_snapshot_and_rendered_proposals(self):
         form = self.prepare(rules=[FORBID])
@@ -162,6 +186,53 @@ class ReviewTests(unittest.TestCase):
                 self.prepare("<p/>", text, fmt="xml")
             self.assertFalse(self.folder.exists())
 
+    def test_declared_xml_encoding_matches_utf8_export(self):
+        for encoding in ("UTF-16", "ISO-8859-1"):
+            source = f'<?xml version="1.0" encoding="{encoding}"?><p>命令</p>'
+            with self.subTest(encoding=encoding), self.assertRaises(ValueError):
+                self.prepare("", source, fmt="xml")
+            self.assertFalse(self.folder.exists())
+
+    def test_invisible_formatting_edits_can_be_inspected_without_being_rewritten(self):
+        proposed = "选项\u200b\u202e1\u202c\n"
+        form = self.prepare("选项1\n", proposed)
+        for name in ("review.html", "review.md"):
+            page = (self.folder / name).read_text(encoding="utf-8")
+            self.assertIn(r"\u200b\u202e1\u202c", page)
+        self.answer(form, "approve")
+        self.assertEqual(self.export(), proposed)
+
+    def test_template_change_invalidates_approval_even_when_rule_lists_match(self):
+        parser = argparse.ArgumentParser()
+        self.api.register(parser.add_subparsers())
+        source = self.root / "source.md"
+        draft = self.root / "draft.md"
+        dest = self.root / "copy.md"
+        source.write_bytes(b"A")
+        draft.write_bytes(b"B")
+        pack = dict(rules=[], templates={"guide": [], "reference": []})
+        with patch("docspec.pipeline.load_pack", return_value=pack):
+            args = parser.parse_args(
+                [
+                    "review",
+                    str(self.root),
+                    str(source),
+                    str(draft),
+                    str(self.folder),
+                    "--template",
+                    "guide",
+                ]
+            )
+            args.func(args)
+            self.answer(json.loads(self.form.read_text(encoding="utf-8")), "approve")
+            for extra in ([], ["--template", "reference"]):
+                args = parser.parse_args(
+                    ["apply", str(self.root), str(source), str(self.folder), str(dest), *extra]
+                )
+                with self.assertRaises(ValueError):
+                    args.func(args)
+                self.assertFalse(dest.exists())
+
     def test_cli_template_stale_candidate_and_no_overwrite_even_through_symlink(self):
         parser = argparse.ArgumentParser()
         self.api.register(parser.add_subparsers())
@@ -170,12 +241,15 @@ class ReviewTests(unittest.TestCase):
         candidate.write_bytes(b"B\r\n")
 
         def run(command, *paths):
-            args = parser.parse_args([command, str(self.root), str(original), *map(str, paths), "--template", "sample"])
+            args = parser.parse_args(
+                [command, str(self.root), str(original), *map(str, paths), "--template", "sample"]
+            )
             args.func(args)
 
-        with patch("docspec.pipeline.load_rules", return_value=[]) as load:
+        pack = dict(rules=[], templates={"sample": []})
+        with patch("docspec.pipeline.load_pack", return_value=pack) as load:
             run("review", candidate, self.folder)
-            load.assert_called_with(self.root, "sample")
+            load.assert_called_with(self.root)
             with self.assertRaises(FileExistsError):
                 run("review", candidate, self.folder)
             form = json.loads(self.form.read_text(encoding="utf-8"))
@@ -192,6 +266,6 @@ class ReviewTests(unittest.TestCase):
             approved = self.root / "decisions.approved.json"
             self.form.rename(approved)
             run("apply", self.folder, self.root / "new.md", "--decisions", approved)
-            load.assert_called_with(self.root, "sample")
+            load.assert_called_with(self.root)
             self.assertEqual((self.root / "new.md").read_bytes(), candidate.read_bytes())
             self.assertEqual(original.read_bytes(), b"A\r\n")

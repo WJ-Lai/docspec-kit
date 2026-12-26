@@ -14,7 +14,7 @@
 
 ## 工作分解
 
-1. 构建器和 Skill。CLI 入口 python docspec.py。编写从导入到独立包、规范来源验证、版本失效、任务生成、可选 dsh 运行器、演示命令和中文说明。公开的构建 Skill 指导内网助手循环处理各分块。生成的写作 Skill 含本地检查和审批脚本，断开构建器也能运行日常流程。
+1. 构建器和 Skill。CLI 入口 python3 docspec.py。编写从导入到独立包、规范来源验证、版本失效、任务生成、可选 dsh 运行器、演示命令和中文说明。公开的构建 Skill 指导内网助手循环处理各分块。生成的写作 Skill 含本地检查和审批脚本，断开构建器也能运行日常流程。
 2. 规范检查。docspec/lint.py 提供 lint、compare、validate_check。声明式 caption_end、unit_space、ascii_punct、forbid、xml_attr、manual。考虑正文、图表标题、行内元素、代码、命令、界面文本和实体边界。按上下文比较新旧，输出 new、historical、resolved、manual，无法验证的内容不能报已通过。XML 只做受控解析与配置项，拒绝 DTD 和结构错误，不宣称等于平台校验。
 3. 人工批准。docspec/review.py 提供 review WORK ORIGINAL CANDIDATE OUTPUT_DIR 与 apply WORK ORIGINAL REVIEW_DIR OUTPUT_FILE，支持 --template。输出可离线操作的 HTML、Markdown、逐块差异、决定 JSON 和原始候选快照。默认 pending，每项可 approve 或 reject。涉及人工判断必须确认，新错误、内容或基线变化、组合后无效结构须重新处理。仅重放已批准字节，禁止重新调用模型或覆盖文件。包括所有新增、删除，保留原换行。IDP 下载及最终合入由获准的环境另行负责。
 4. 对照实验。docspec/bench.py 提供 bench-prepare、bench-blind、bench-report。每个目录独立存 case.json、输入与 holdout.json。A 全量原文和范文，B 人工确认过的提炼规则及目标模板。使用同一任务、原稿、事实、输出契约、模型和参数，独立上下文、随机顺序、可重复。不给作者评判答案。人工匿名标注规则符合、必要信息、建议噪声、越界、时间。报告配对差值和分母，区分模型耗时、人工耗时与规范整理成本。只测写作输入差别时两组返修机会相同。不要用 B 自己的检查规则充当唯一裁判。
@@ -46,3 +46,5 @@ inspect --html 在新文件中展示正式规则、范文建议、原文短引�
 
 - 标题末尾的 XML 数字字符引用替换为相同可见标点时，按同一图题的历史问题处理。新增或改写图题仍须拦截违规标点。
 - 对照实验拒收无法识别的格式。批量提炼须能跳过已完成的正确答复，命令输出不得覆盖业务输入。输入规模以四份虚构规范和二十四篇范文复演，记录执行结果。
+
+- 独立写作包包含运行代码，须附带工具代码的许可证。部门规范与资料仍按原有权限保管。

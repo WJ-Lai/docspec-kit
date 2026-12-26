@@ -5,8 +5,12 @@ import unittest
 
 
 def rule(kind, *, severity="error", **options):
-    return {"id": kind, "severity": severity, "text": "核对 " + kind,
-            "check": {"kind": kind, **options}}
+    return {
+        "id": kind,
+        "severity": severity,
+        "text": "核对 " + kind,
+        "check": {"kind": kind, **options},
+    }
 
 
 CAP = rule("caption_end")
@@ -20,16 +24,26 @@ TERM = rule("forbid", term="旧称", severity="warning")
 class LintTests(unittest.TestCase):
     def setUp(self):
         from docspec import lint
+
         self.engine = lint
 
     def test_invalid_or_unknown_check_cannot_silently_pass(self):
         for check in [
-            None, "manual", {}, {"kind": []}, {"kind": "regex", "pattern": ".*"},
-            {"kind": "manual", "exec": "pass"}, {"kind": "unit_space", "space": 1},
-            {"kind": "unit_space", "units": []}, {"kind": "unit_space", "units": [""]},
-            {"kind": "unit_space", "units": "GB"}, {"kind": "caption_end", "marks": ""},
-            {"kind": "ascii_punct", "marks": "，"}, {"kind": "forbid", "term": "\n"},
-            {"kind": "xml_attr", "tag": "image"}, {"kind": "xml_attr", "tag": "*", "attr": "id"},
+            None,
+            "manual",
+            {},
+            {"kind": []},
+            {"kind": "regex", "pattern": ".*"},
+            {"kind": "manual", "exec": "pass"},
+            {"kind": "unit_space", "space": 1},
+            {"kind": "unit_space", "units": []},
+            {"kind": "unit_space", "units": [""]},
+            {"kind": "unit_space", "units": "GB"},
+            {"kind": "caption_end", "marks": ""},
+            {"kind": "ascii_punct", "marks": "，"},
+            {"kind": "forbid", "term": "\n"},
+            {"kind": "xml_attr", "tag": "image"},
+            {"kind": "xml_attr", "tag": "*", "attr": "id"},
         ]:
             with self.subTest(check=check), self.assertRaises(ValueError):
                 self.engine.validate_check(check)
@@ -57,18 +71,22 @@ class LintTests(unittest.TestCase):
         self.assertEqual([r["match"] for r in rows], ["6 MiB", "7 B+"])
 
     def test_md_captions_are_distinct_from_prose_and_heading_text(self):
-        text = ("# 设置。\n请参见图 2。\n图像。\n图 2-1 设置。  \n表1：总览.\t\n"
-                "**图 3 输入。**\nFigure 12: Setup.\n图1描述设置。\n表 2 无句号")
+        text = (
+            "# 设置。\n请参见图 2。\n图像。\n图 2-1 设置。  \n表1：总览.\t\n"
+            "**图 3 输入。**\nFigure 12: Setup.\n图1描述设置。\n表 2 无句号"
+        )
         self.assertEqual([r["line"] for r in self.engine.lint(text, [CAP])], [4, 5, 6, 7])
         only = rule("caption_end", marks="。")
         self.assertEqual([r["line"] for r in self.engine.lint(text, [only])], [4, 6])
 
     def test_md_code_fences_inline_code_comments_ui_and_destinations(self):
-        text = ("~~~text\n图 1 旧称,1GB。\n~~~\n````sh\n```\n旧称 2MB\n````\n"
-                "    旧称,3MB\n ``旧称,`4GB` ``\n"
-                "<!-- 旧称\n5GB --> <kbd>旧称,6MB</kbd>\n"
-                "[链接](https://example.test/旧称?q=7GB) `旧称,8GB`\n"
-                "图 2 输入`旧称,9GB。`\n图 3 输入`ok`。\n普通文字,10MB")
+        text = (
+            "~~~text\n图 1 旧称,1GB。\n~~~\n````sh\n```\n旧称 2MB\n````\n"
+            "    旧称,3MB\n ``旧称,`4GB` ``\n"
+            "<!-- 旧称\n5GB --> <kbd>旧称,6MB</kbd>\n"
+            "[链接](https://example.test/旧称?q=7GB) `旧称,8GB`\n"
+            "图 2 输入`旧称,9GB。`\n图 3 输入`ok`。\n普通文字,10MB"
+        )
         rows = self.engine.lint(text, [CAP, COMMA, UNIT, TERM])
         self.assertEqual([(r["line"], r["match"]) for r in rows], [(14, "。"), (15, ","), (15, "10MB")])
 
@@ -88,7 +106,9 @@ class LintTests(unittest.TestCase):
 <caption><i>导出</i>。   </caption>
 <p>说明。</p></book>"""
         rows = self.engine.lint(xml, [CAP, TERM], "xml")
-        self.assertEqual([(r["line"], r["match"]) for r in rows], [(3, "。"), (3, "."), (4, "。"), (7, "。")])
+        self.assertEqual(
+            [(r["line"], r["match"]) for r in rows], [(3, "。"), (3, "."), (4, "。"), (7, "。")]
+        )
         self.assertEqual(rows[2]["column"], xml.splitlines()[3].index("&") + 1)
 
     def test_xml_protected_nodes_and_attributes_do_not_hide_tails(self):
@@ -97,8 +117,10 @@ class LintTests(unittest.TestCase):
 <p><cmdname>旧称,6MB</cmdname><filepath>旧称,7MB</filepath>请看<ph>提</ph>示,8<b>GB</b>。</p>
 <p>&amp;正文&#44;使用9MB。</p></book>"""
         rows = self.engine.lint(xml, [TERM, COMMA, UNIT], "xml")
-        self.assertEqual([(r["line"], r["match"]) for r in rows],
-                         [(2, "旧称"), (2, ","), (2, "5GB"), (3, ","), (3, "8GB"), (4, ","), (4, "9MB")])
+        self.assertEqual(
+            [(r["line"], r["match"]) for r in rows],
+            [(2, "旧称"), (2, ","), (2, "5GB"), (3, ","), (3, "8GB"), (4, ","), (4, "9MB")],
+        )
         self.assertEqual(rows[-1]["column"], xml.splitlines()[-1].index("9MB") + 1)
 
     def test_xml_resource_attributes_must_be_nonempty_on_every_node(self):
@@ -112,9 +134,13 @@ class LintTests(unittest.TestCase):
         self.assertNotEqual(rows[0]["column"], rows[1]["column"])
 
     def test_bad_xml_and_external_or_internal_entities_fail_closed(self):
-        for xml in ("<root><p>9GB</p>\n</wrong>", "<root>", "",
-                    '<!DOCTYPE r SYSTEM "https://example.invalid/schema"><r/>',
-                    '<!DOCTYPE r [<!ENTITY foo "1GB">]><r>&foo;</r>'):
+        for xml in (
+            "<root><p>9GB</p>\n</wrong>",
+            "<root>",
+            "",
+            '<!DOCTYPE r SYSTEM "https://example.invalid/schema"><r/>',
+            '<!DOCTYPE r [<!ENTITY foo "1GB">]><r>&foo;</r>',
+        ):
             with self.subTest(xml=xml):
                 rows = self.engine.lint(xml, [UNIT], "xml")
                 self.assertEqual([(r["id"], r["severity"]) for r in rows], [("XML_PARSE", "error")])
@@ -134,8 +160,10 @@ class LintTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in report["new"]], ["xml_attr"])
         self.assertFalse(report["resolved"])
         self.assertEqual(report["manual"], ["manual"])
-        self.assertEqual(self.engine.compare("", "无须修改", [ATTR, HUMAN, UNIT]),
-                         {"new": [], "historical": [], "resolved": [], "manual": ["xml_attr", "manual"]})
+        self.assertEqual(
+            self.engine.compare("", "无须修改", [ATTR, HUMAN, UNIT]),
+            {"new": [], "historical": [], "resolved": [], "manual": ["xml_attr", "manual"]},
+        )
 
     def test_shifted_lines_and_repeated_issues_retain_multiplicity(self):
         old = "前言\r\n旧称 旧称\r\n正文\r\n旧称\r\n结束"
@@ -166,3 +194,34 @@ class LintTests(unittest.TestCase):
         report = self.engine.compare("```\n旧称\n```", "旧称", [TERM])
         self.assertEqual([r["id"] for r in report["new"]], ["forbid"])
         self.assertFalse(report["historical"])
+
+    def test_moved_identical_line_cannot_cross_a_stable_heading(self):
+        old = "# 甲\n旧称\n# 乙\n新称"
+        new = "# 甲\n新称\n# 乙\n旧称"
+        for before, after in [(old, new), (new, old)]:
+            with self.subTest(before=before):
+                report = self.engine.compare(before, after, [TERM])
+                self.assertFalse(report["historical"])
+                self.assertEqual(len(report["new"]), 1)
+                self.assertEqual(len(report["resolved"]), 1)
+
+    def test_insertions_can_shift_even_a_document_of_issues(self):
+        report = self.engine.compare("5GB\n6GB", "新行\n5GB\n6GB", [UNIT])
+        self.assertEqual([r["line"] for r in report["historical"]], [2, 3])
+        self.assertFalse(report["new"])
+
+    def test_xml_new_resource_id_does_not_inherit_previous_issue(self):
+        report = self.engine.compare('<image id="old"/>', '<image id="new"/>', [ATTR], "xml")
+        self.assertEqual([r["id"] for r in report["new"]], ["xml_attr"])
+        self.assertEqual([r["id"] for r in report["resolved"]], ["xml_attr"])
+
+    def test_md_inline_triple_backtick_is_not_an_open_fence(self):
+        rows = self.engine.lint("```cmd 1GB``` 2GB\n3MB", [UNIT])
+        self.assertEqual([r["match"] for r in rows], ["2GB", "3MB"])
+
+    def test_multiple_xml_captions_swapping_the_same_error_on_one_line(self):
+        old = "<doc><fig><title>甲。</title></fig><fig><title>乙</title></fig></doc>"
+        new = "<doc><fig><title>甲</title></fig><fig><title>乙。</title></fig></doc>"
+        report = self.engine.compare(old, new, [CAP], "xml")
+        self.assertEqual([r["column"] for r in report["new"]], [new.index("。") + 1])
+        self.assertEqual([r["column"] for r in report["resolved"]], [old.index("。") + 1])
