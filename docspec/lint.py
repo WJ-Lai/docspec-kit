@@ -1,0 +1,387 @@
+"""Run approved declarative rules on prose and compare two document revisions."""
+
+import re
+import string
+from bisect import bisect_right
+from collections import defaultdict
+from difflib import SequenceMatcher
+from xml.parsers import expat
+
+_OPTIONS = {
+    "caption_end": {"marks"},
+    "ascii_punct": {"marks"},
+    "unit_space": {"space", "units"},
+    "forbid": {"term"},
+    "xml_attr": {"tag", "attr"},
+    "manual": {"when"},
+}
+
+
+def _word(value):
+    return isinstance(value, str) and bool(re.fullmatch(r"[^\s\0]+", value))
+
+
+def validate_check(check: dict) -> None:
+    """Only fixed operators and literal data are accepted, including on recheck."""
+    kind = check.get("kind") if isinstance(check, dict) else None
+    if not isinstance(kind, str) or kind not in _OPTIONS:
+        raise ValueError("未知检查类型")
+    if set(check) - {"kind"} - _OPTIONS[kind]:
+        raise ValueError(f"{kind} 存在未知参数")
+    if kind == "manual" and check.get("when", "always") not in (
+        "always",
+        "table",
+        "figure",
+        "parameter",
+    ):
+        raise ValueError("manual 的 when 仅支持 always、table、figure、parameter")
+    if kind in {"caption_end", "ascii_punct"}:
+        marks = check.get("marks", ",")
+        if not _word(marks) or (kind == "ascii_punct" and set(marks) - set(string.punctuation)):
+            raise ValueError("marks 须为非空标点字符串，ascii_punct 仅支持 ASCII 标点")
+    elif kind == "unit_space":
+        units = check.get("units", ["GB", "MB"])
+        if not isinstance(units, list) or not units or not all(map(_word, units)):
+            raise ValueError("units 须为非空列表，单位不能含空白")
+        if type(check.get("space", True)) is not bool:
+            raise ValueError("space 须为布尔值")
+    elif kind == "forbid":
+        term = check.get("term")
+        if not isinstance(term, str) or not term.strip() or re.search(r"[\r\n\0]", term):
+            raise ValueError("term 须为非空单行文字")
+    elif kind == "xml_attr":
+        for field in ("tag", "attr"):
+            value = check.get(field)
+            if not _word(value) or not re.fullmatch(r"[^\W\d][\w.\-]*", value):
+                raise ValueError(f"{field} 须为 XML 局部名称")
+
+
+# Protected material remains a visible placeholder. E.g. a period before
+# a UI control is not the last character of that caption.
+_BARRIER = "\0"
+_LITERAL_TAGS = frozenset(
+    """
+code pre codeph codeblock screen samp kbd literal script style userinput systemoutput
+cmdname filepath parmname varname option menucascade uicontrol ui shortcut button
+keycap guibutton guimenu guilabel url uri
+""".split()
+)
+_INLINE_TAGS = frozenset("b i strong em u ph term span sub sup small a xref link emphasis".split())
+_HAN = r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]"
+_LINK = re.compile(
+    r"(?:https?://|ftps?://|file://|www\.|mailto:)[^\s<>\0，。？！：；、（）《》“”【】]+", re.I
+)
+_MD_PROTECTED = re.compile(
+    r"<!--.*?(?:-->|\Z)|(?<![\\`])(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)"
+    r"|<(?P<tag>" + "|".join(sorted(_LITERAL_TAGS)) + r")\b[^>]*>.*?(?:</(?P=tag)\s*>|\Z)"
+    r"|<[^<>\n]+>|(?<=\])\((?:[^()\n]|\([^()\n]*\))*\)|^ {0,3}\[[^\]\n]+\]:[^\n]*",
+    re.S | re.I | re.M,
+)
+_FENCED = re.compile(r" {0,3}(?:> ?)*(`{3,}|~{3,})(.*)")
+_MD_CAPTION = re.compile(
+    r"\s*(?:>\s*)*(?:#{1,6}\s+)?[*_]*(?:图|表|Figure|Table)"
+    r"\s*(?:[：:]|[0-9]+(?:[-–.][0-9]+)*(?=[\s:：.、*_]))",
+    re.I,
+)
+
+
+def _hide(match):
+    return re.sub(r"[^\n]", _BARRIER, match[0])
+
+
+def _markdown(source, scan):
+    fence = ""
+    lines = []
+    for row in source.split("\n"):
+        marker = _FENCED.fullmatch(row)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+        elif marker and not (marker[1].startswith("`") and "`" in marker[2]):
+            fence = marker[1]
+        elif not row.startswith(("    ", "\t")):
+            lines.append(row)
+            continue
+        lines.append("")
+    for index, row in enumerate(_MD_PROTECTED.sub(_hide, "\n".join(lines)).split("\n"), 1):
+        if not row.strip():
+            continue
+        caption = bool(_MD_CAPTION.match(row))
+        if caption:
+            row = re.sub(r"[\t ]+#+$", "", row.rstrip()).rstrip("*_")
+        scan.prose([(row, index, 1)], caption)
+
+
+def _pattern(check):
+    kind = check["kind"]
+    if kind == "unit_space":
+        units = sorted(check.get("units", ["GB", "MB"]), key=len, reverse=True)
+        return re.compile(
+            r"(?<![A-Za-z0-9_.])[0-9]+(?:\.[0-9]+)?([^\S\n]*)(?:"
+            + "|".join(map(re.escape, units))
+            + r")(?![A-Za-z0-9_])"
+        )
+    if kind == "forbid":
+        return re.compile(re.escape(check["term"]))
+    if kind == "caption_end":
+        return re.compile("[" + re.escape(check.get("marks", "。.")) + r"]\Z")
+    signs = "[" + re.escape(check.get("marks", ",")) + "]"
+    return re.compile(f"(?<={_HAN}){signs}|{signs}(?={_HAN})")
+
+
+class _Scan:
+    def __init__(self, rules):
+        self.patterns = []
+        self.captions = {}
+        self.attributes = []
+        self.findings = []
+        self.failed = False
+        for rule in rules:
+            check = rule["check"]
+            validate_check(check)
+            if check["kind"] == "xml_attr":
+                self.attributes.append(rule)
+            elif check["kind"] != "manual":
+                self.patterns.append((rule, _pattern(check)))
+
+    def add(self, rule, start, last, token, sample):
+        line, col = start
+        # Retain the end column internally for precise same-line comparisons.
+        item = dict(
+            id=rule["id"],
+            message=rule["text"],
+            severity=rule["severity"],
+            line=line,
+            column=col,
+            match=token,
+            sample=sample,
+        )
+        self.findings.append((item, last[1] if last[0] == line else None))
+
+    def prose(self, chunks, caption):
+        if not chunks or not self.patterns:
+            return
+        plain = _LINK.sub(_hide, "".join(t for t, _, _ in chunks)).rstrip()
+        boundaries = [0]
+        for text, _, _ in chunks:
+            boundaries.append(boundaries[-1] + len(text))
+
+        def locate(offset):
+            i = bisect_right(boundaries, offset) - 1
+            _, line, column = chunks[i]
+            return line, column + offset - boundaries[i]
+
+        for rule, pattern in self.patterns:
+            check = rule["check"]
+            kind = check["kind"]
+            if kind == "caption_end" and not caption:
+                continue
+            for hit in pattern.finditer(plain):
+                if kind == "unit_space" and hit[1] == (" " if check.get("space", True) else ""):
+                    continue
+                sample = plain[max(0, hit.start() - 20) : hit.end() + 20].strip()
+                self.add(
+                    rule,
+                    locate(hit.start()),
+                    locate(hit.end() - 1),
+                    hit[0],
+                    re.sub(_BARRIER + "+", "…", sample),
+                )
+                if kind == "caption_end":
+                    # The rule applies to the entire title, not just the last glyph.
+                    self.captions[id(self.findings[-1][0])] = plain
+
+
+def _xml(source, scan):
+    parser = expat.ParserCreate(namespace_separator="}")
+    path = []
+    chunks = []
+    caption = protected = 0
+
+    def at():
+        return parser.CurrentLineNumber, parser.CurrentColumnNumber + 1
+
+    def emit():
+        scan.prose(chunks, bool(caption))
+        chunks.clear()
+
+    def start(name, attributes):
+        nonlocal caption, protected
+        tag = name.split("}")[-1]
+        for rule in scan.attributes:
+            check = rule["check"]
+            if check["tag"] == tag and not any(
+                field.split("}")[-1] == check["attr"] and value.strip()
+                for field, value in attributes.items()
+            ):
+                line, col = at()
+                node_id = next((v for k, v in attributes.items() if k.split("}")[-1] == "id"), "")
+                label = f"<{tag} id={node_id!r}>" if node_id else f"<{tag}>"
+                scan.add(
+                    rule, at(), (line, col + len(tag)), label, f"{label} 缺少非空属性 {check['attr']}"
+                )
+        if not protected:
+            if tag in _LITERAL_TAGS:
+                chunks.append((_BARRIER, *at()))
+                protected = len(path) + 1
+            elif not caption and tag not in _INLINE_TAGS:
+                emit()
+                if tag in {"caption", "figcaption", "tablecaption"} or (
+                    tag == "title" and path and path[-1] in {"fig", "figure", "table"}
+                ):
+                    caption = len(path) + 1
+        path.append(tag)
+
+    def end(_name):
+        nonlocal caption, protected
+        depth = len(path)
+        tag = path.pop()
+        if protected:
+            if depth == protected:
+                protected = 0
+        elif depth == caption or (not caption and tag not in _INLINE_TAGS):
+            emit()
+            caption = 0
+
+    def content(text):
+        if not protected and text:
+            chunks.append((text, *at()))
+
+    def unsupported(*_):
+        raise ValueError("DTD")
+
+    parser.StartDoctypeDeclHandler = unsupported
+    parser.EntityDeclHandler = unsupported
+    parser.ExternalEntityRefHandler = unsupported
+    parser.StartElementHandler, parser.EndElementHandler = start, end
+    parser.CharacterDataHandler = content
+    try:
+        parser.Parse(source, True)
+        emit()
+    except (ValueError, expat.ExpatError) as exc:
+        scan.failed = True
+        scan.findings.clear()
+        why = "拒绝 DTD 和实体声明" if str(exc) == "DTD" else "XML 解析失败"
+        error = dict(id="XML_PARSE", text=why + "，规则未完成检查", severity="error")
+        position = max(1, parser.ErrorLineNumber), max(1, parser.ErrorColumnNumber + 1)
+        scan.add(error, position, position, "", "")
+
+
+_TRIGGERS = {
+    "table": re.compile(
+        r"表格|参数表|表\s*[0-9:：]|\|[^\n|]*\||<(\w+:)?(table|row|entry|simpletable|tr|td)\b", re.I
+    ),
+    "figure": re.compile(r"插图|图题|图片|图\s*[0-9:：]|!\[|<(\w+:)?(fig|figure|image|img)\b", re.I),
+    "parameter": re.compile(r"参数|必填|选填|默认值|可选项|<(\w+:)?(parmname|param)\b", re.I),
+}
+
+
+def triggered(check, text):
+    """Use only an explicitly approved trigger. Never infer one from prose."""
+    trigger = check.get("when", "always")
+    return trigger == "always" or bool(_TRIGGERS[trigger].search(text))
+
+
+def for_format(rules, fmt):
+    return [r for r in rules if fmt in r.get("formats", ("md", "xml"))]
+
+
+def _inspect(source, rules, fmt):
+    scan = _Scan(for_format(rules, fmt))
+    if fmt == "xml":
+        _xml(source, scan)
+    elif fmt == "md":
+        _markdown(source, scan)
+    else:
+        raise ValueError("fmt 仅支持 md 和 xml")
+    scan.findings.sort(key=lambda pair: (pair[0]["line"], pair[0]["column"]))
+    return scan
+
+
+def _lf(text):
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def lint(text: str, rules: list[dict], fmt: str = "md") -> list[dict]:
+    """Return findings only. compare() also discloses checks requiring review."""
+    return [row for row, _ in _inspect(_lf(text), rules, fmt).findings]
+
+
+def _align(old, new, affected):
+    """Anchor on surrounding clean lines before pairing repeated problem lines."""
+    dirty = {old[i] for i in affected}
+    auto = max(len(old), len(new)) > 2500
+    for op, i, j, k, end_new in SequenceMatcher(
+        dirty.__contains__, old, new, autojunk=auto
+    ).get_opcodes():
+        if op == "replace":
+            local = SequenceMatcher(None, old[i:j], new[k:end_new], autojunk=auto)
+            for tag, x, y, u, v in local.get_opcodes():
+                yield tag, i + x, i + y, k + u, k + v
+        else:
+            yield op, i, j, k, end_new
+
+
+def _project(before, after, findings, captions):
+    """Project each old occurrence to at most one unchanged source span."""
+    by_line = defaultdict(list)
+    for index, (row, last) in enumerate(findings):
+        by_line[row["line"] - 1].append((index, row, last))
+    old, new = before.split("\n"), after.split("\n")
+    mapping = defaultdict(list)
+    for opcode, i, j, k, end_new in _align(old, new, by_line):
+        for a, b in zip(range(i, j), range(k, end_new)):
+            if a not in by_line:
+                continue
+            if opcode == "replace":
+                runs = SequenceMatcher(None, old[a], new[b]).get_matching_blocks()
+            for index, row, last in by_line[a]:
+                shift = 0
+                if opcode == "replace":
+                    shift = next(
+                        (y - x for x, y, n in runs if last and x < row["column"] and last <= x + n),
+                        None,
+                    )
+                    # A numeric XML entity and its literal glyph can leave the
+                    # title and the position unchanged, yet share no bytes.
+                    if shift is None and id(row) in captions:
+                        shift = 0
+                    if shift is None:
+                        continue
+                key = (b + 1, row["column"] + shift, row["id"], row["match"], captions.get(id(row)))
+                mapping[key].append(index)
+    return mapping
+
+
+def compare(before: str, after: str, rules: list[dict], fmt: str = "md") -> dict:
+    """Return separate lists for newly introduced, surviving and cleared findings."""
+    before, after = _lf(before), _lf(after)
+    rules = for_format(rules, fmt)
+    old = _inspect(before, rules, fmt) if before else _Scan([])
+    current = _inspect(after, rules, fmt)
+    context = before + "\n" + after
+    manual = [
+        r["id"]
+        for r in rules
+        if current.failed
+        or old.failed
+        or (r["check"]["kind"] == "manual" and triggered(r["check"], context))
+        or (fmt == "md" and r["check"]["kind"] == "xml_attr")
+    ]
+    result = dict(new=[], historical=[], resolved=[], manual=manual)
+    if current.failed:
+        result["new"] = [item for item, _ in current.findings]
+        return result
+    positions = (
+        _project(before, after, old.findings, old.captions) if old.findings and not old.failed else {}
+    )
+    matched = set()
+    for row, _ in current.findings:
+        key = row["line"], row["column"], row["id"], row["match"], current.captions.get(id(row))
+        if positions.get(key):
+            matched.add(positions[key].pop())
+            result["historical"].append(row)
+        else:
+            result["new"].append(row)
+    result["resolved"] = [item for i, (item, _) in enumerate(old.findings) if i not in matched]
+    return result

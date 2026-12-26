@@ -1,0 +1,5 @@
+<topic id="view">
+  <fig id="monitor"><title>查看资源。</title><image href="view.png"/></fig>
+  <p>本实例容量为 3 GB。</p>
+  <code>check --max=3GB</code>
+</topic>

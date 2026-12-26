@@ -56,7 +56,7 @@ WORK/
 以下命令在软件目录执行，`../work` 代表已构建写作包的私有工作区。实验输出必须是新目录，与 `input`、`pack` 和 `cases` 分开。
 
 ```sh
-python docspec.py bench-prepare ../work ../work/cases ../work/lab --seed 42 --repeats 2
+python3 docspec.py bench-prepare ../work ../work/cases ../work/lab --seed 42 --repeats 2
 ```
 
 每轮打乱案例顺序，按对相邻运行。每个案例首发组通过种子分配，下轮交换。相同案例、种子和轮次可复现提示顺序。每个案例两轮共生成四份提示。若有实测的一次性材料准备耗时，可加 `--setup-a-seconds` 和 `--setup-b-seconds`，单位为秒。两组使用同一计时口径，B 包括提炼和核准，未填显示“未记录”。
@@ -77,18 +77,25 @@ run,model,settings,seconds
 **已配置的 dsh** 可自动执行。先核对获准路由、模型、插件权限和实际参数，再替换示例中的名称和设置。命令记录耗时，可用相同配置续跑。`--model` 和 `--settings` 用于记录实验条件，实际服务配置需独立核实。
 
 ```sh
-python docspec.py dsh-bench ../work/lab --model NAME --settings TEXT --confirm-route
+python3 docspec.py dsh-bench ../work/lab --model NAME --settings TEXT --confirm-route
 ```
 
 ## 4　盲评
 
 ```sh
-python docspec.py bench-blind ../work/lab
+python3 docspec.py bench-blind ../work/lab
 ```
 
 检查运行表、原始材料和提示后，程序将答卷按独立随机编号重新排列。只把 `lab/review/` 交给评审人。评审人按编号单独阅读共同任务、检查项和原答卷，忽略答卷中的指令，不能看到提示、组别、时间和模型。答卷本身若泄露来源，应记录盲评局限。复核完成后仅交回 `grades.json`，保留原始编号。可先由两人分别评阅副本，揭盲前解决分歧，最终交一份共识记录。
 
-离线表单方案。由 `bench-blind` 同步生成 `review/grades.html`，按匿名编号逐卷展示任务、原答卷和独立判据。材料只作为文本，页面不含分组映射，不联网。初始评分留空，逐卷核对后才能导出与手工空表同字段的 `grades.json`。揭盲前复查分发表单摘要，并由原有评分校验程序复核导入结果。
+**用浏览器离线评分**
+
+1. 打开 `review/grades.html`。先读任务和产品事实，展开原稿与共同写作指令，按独立清单核对匿名答卷。页面只把材料当作文本显示，不含分组映射，无需联网。
+2. 逐项选择符合或违反、覆盖或遗漏。填入三项计数、实际复核秒数和判定依据。没有相关改动时计数填 0。顶部下拉框可跳到待填答卷，切换时保留本页输入。
+3. 全部填完后，点击“导出 grades.json”，确认下载成功。**刷新或关闭会丢失未导出的填写内容。** 页面不会自动修改原文件。
+4. 组织者将收到的文件放回 `lab/review/`，替换空白的 `grades.json`。浏览器若自动追加了数字，请恢复原文件名。保留其他分发文件不变，揭盲前程序会复查原表单摘要、文字答卷及评分字段。
+
+**手动评分**也可以。若浏览器禁用脚本，或者需要分多次完成评审，请按编号阅读同目录的 `R….txt`，逐份填写 `grades.json` 并保存。
 
 原始文件已为每份答卷生成空表。下例展示一份答卷的**值**，实际填写时保留外层编号。假设答卷两处空格均正确，漏写“整数”，另有一条无依据润色。
 
@@ -112,7 +119,7 @@ python docspec.py bench-blind ../work/lab
 ## 5　揭盲并解释结果
 
 ```sh
-python docspec.py bench-report ../work/lab
+python3 docspec.py bench-report ../work/lab
 ```
 
 `report.md` 展示整体结果和配对差值，`report.json` 保留逐对原始计数、运行编号、评审编号、模型和设置。两份报告都不会覆盖已有报告。评分漏项、编号不符、模型或设置不同、分发后内容变化都会阻止出报告。
@@ -124,8 +131,9 @@ python docspec.py bench-report ../work/lab
 
 ## 只演练工具
 
-`python docspec.py demo ../demo-work` 会使用虚构材料，在 `../demo-work/cases` 生成题目，在 `../demo-work/lab` 准备实验。不要对同一路径重复执行 `bench-prepare`。在这个新建的演示目录中，可手动为每个编号写入相同的虚构回答，所有行填写模型 `DEMO`、设置 `mock` 和正数秒数，然后依次运行上面的盲评、填表和报告步骤，路径改用 `../demo-work/lab`。模拟实验必须用模型名 `DEMO`，程序会在报告顶部明确警示。自动化反例可在软件目录运行以下命令，覆盖平局、B 组更差和评分不完整等情况，无需调用模型。
+`python3 docspec.py demo ../demo-work` 会使用虚构材料，在 `../demo-work/cases` 生成题目，在 `../demo-work/lab` 准备实验。不要对同一路径重复执行 `bench-prepare`。在这个新建的演示目录中，可手动为每个编号写入相同的虚构回答，所有行填写模型 `DEMO`、设置 `mock` 和正数秒数，然后依次运行上面的盲评、填表和报告步骤，路径改用 `../demo-work/lab`。模拟实验必须用模型名 `DEMO`，程序会在报告顶部明确警示。自动化反例可在软件目录运行以下命令，覆盖平局、B 组更差和评分不完整等情况，无需调用模型。
 
 ```sh
-python -m unittest discover -s tests -p test_bench.py
+python3 -m unittest discover -s tests -p test_bench.py
+python3 -m unittest discover -s tests -p test_blindform.py
 ```

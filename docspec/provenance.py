@@ -1,0 +1,120 @@
+"""Local version links. Only tool-generated metadata refers to local files."""
+
+import os
+from pathlib import Path
+
+from .common import digest, dump, parse_json, plain, read, require
+from .prompts import task_prompt
+
+
+def task_file(prompt):
+    return prompt.with_name(prompt.name + ".task.json")
+
+
+def _relative(path, folder):
+    return Path(os.path.relpath(path, folder)).as_posix()
+
+
+def _linked(folder, name):
+    require(plain(name) and not Path(name).anchor, "关联文件必须使用相对路径")
+    return folder / name
+
+
+def record_task(args, fmt, pack_sha):
+    """Store relative references and hashes only. Keep this file local."""
+    prompt = args.out
+    data = read(prompt)
+    original, facts = read(args.original), read(args.facts)
+    case = dict(task=args.task, original=original, facts=facts, template=args.template, format=fmt)
+    require(data.startswith(task_prompt(case) + "\n\n"), "生成任务时原稿或事实变化，请重新设计")
+    dump(
+        task_file(prompt),
+        dict(
+            schema=1,
+            format=fmt,
+            template=args.template,
+            pack_sha256=pack_sha,
+            prompt_sha256=digest(data),
+            original=_relative(args.original, prompt.parent),
+            original_sha256=digest(original),
+            facts=_relative(args.facts, prompt.parent),
+            facts_sha256=digest(facts),
+        ),
+    )
+
+
+def validate_prompt(prompt, fmt):
+    """Check before creating the draft directory and again at each transition."""
+    if prompt is None:
+        return None, None
+    raw = read(task_file(prompt))
+    task = parse_json(raw)
+    require(
+        task.get("schema") == 1
+        and task.get("format") == fmt
+        and plain(task.get("template"))
+        and plain(task.get("pack_sha256")),
+        "关联任务的格式或版本不符，请核对 --prompt 和 --format",
+    )
+    require(task.get("prompt_sha256") == digest(read(prompt)), "任务提示已变化，请重新设计")
+    for key, title in (("original", "原稿"), ("facts", "产品依据")):
+        path = _linked(prompt.parent, task.get(key))
+        require(task.get(key + "_sha256") == digest(read(path)), f"{title}已变化，请重新设计")
+    return task, digest(raw)
+
+
+def record_draft(out, prompt, blocked, fmt):
+    _, task_sha = validate_prompt(prompt, fmt)
+    name = "incomplete.txt" if blocked else "candidate." + fmt
+    dump(
+        out / "draft.json",
+        dict(
+            schema=1,
+            format=fmt,
+            blocked=blocked,
+            candidate_sha256=digest(read(out / name)),
+            design_sha256=digest(read(out / "design.md")),
+            prompt=_relative(prompt, out) if prompt is not None else None,
+            task_sha256=task_sha,
+        ),
+    )
+
+
+def verify_draft(path, candidate, original, fmt, template, pack_sha):
+    """A manually supplied candidate can be reviewed without a model task."""
+    if path is None:
+        return None
+    folder = path.parent
+    require(path.name.casefold() != "incomplete.txt", "有未决问题，请补充依据后重新设计")
+    marker = folder / "draft.json"
+    if not marker.exists() and not marker.is_symlink():
+        require(
+            not (path.name in ("candidate.md", "candidate.xml") and (folder / "design.md").exists()),
+            "缺少 draft.json，请重新拆分答复",
+        )
+        return None
+    raw = read(marker)
+    draft = parse_json(raw)
+    require(draft.get("blocked") is False, "有未决问题，请补充依据后重新设计")
+    require(
+        draft.get("schema") == 1
+        and draft.get("format") == fmt
+        and path.name == "candidate." + fmt
+        and draft.get("candidate_sha256") == digest(candidate)
+        and draft.get("design_sha256") == digest(read(folder / "design.md")),
+        "候选稿、格式或设计说明与拆分答复时不符，请重新设计",
+    )
+    linked = draft.get("prompt") is not None
+    require("prompt" in draft and "task_sha256" in draft, "缺少稿件关联记录")
+    if linked:
+        task, task_sha = validate_prompt(_linked(folder, draft["prompt"]), fmt)
+        require(
+            task_sha == draft["task_sha256"]
+            and task["original_sha256"] == digest(original)
+            and task["template"] == template
+            and task["pack_sha256"] == pack_sha,
+            "原稿、任务、模板或资料包与设计时不符，请核对后重新评审",
+        )
+    else:
+        require(draft["task_sha256"] is None, "缺少关联的任务提示")
+    return dict(draft_sha256=digest(raw), linked=linked)

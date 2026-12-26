@@ -1,0 +1,184 @@
+"""Command-line interface shared by the builder and the standalone writing Skill."""
+
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+from . import __version__, driver, lint, review
+from . import pipeline as pipe
+from .common import assert_private, digest, dump, get_json, json_text, read, require
+
+
+def demo(work):
+    from . import bench, catalog
+
+    source = pipe.ROOT / "examples"
+    pipe.init(work)
+    for folder in ("input", "cases", "sample"):
+        shutil.copytree(source / folder, work / folder, dirs_exist_ok=True)
+    pipe.prepare(work)
+    # Fixture responses are deliberately keyed by source path. No model is invoked.
+    index = get_json(work / "extract/manifest.json")
+    fixtures = get_json(source / "responses.json")
+    for job in index["jobs"]:
+        dump(work / "extract/responses" / (job["id"] + ".json"), fixtures[job["file"]])
+    pipe.collect(work)
+    pack = pipe.inspect(work)
+    catalog.render(pack, work / "proposal.html")
+    pipe.build(work, pack["proposal_sha"][:16])
+    sample = work / "sample"
+    before = work / "cases/add-row/original.md"
+    after = sample / "candidate.md"
+    review.review(
+        read(before),
+        read(after),
+        pipe.load_rules(work, "guide"),
+        "md",
+        work / "review",
+        candidate_path=after,
+        template="guide",
+        pack_sha=digest(json_text(pipe.load_pack(work))),
+    )
+    bench.prepare(work, work / "cases", work / "lab")
+    print(f"虚构演示完成，未调用模型。打开 {work / 'review/review.html'} 查看变更。")
+    print(f"规则提案 {work / 'proposal.html'}，设计说明 {sample / '设计说明.md'}。")
+    print(f"对照题已生成于 {work / 'lab/prompts'}，没有模拟模型收益。")
+
+
+def inspect_proposal(args):
+    from . import catalog
+
+    pack = pipe.inspect(args.work)
+    if args.html:
+        catalog.render(pack, args.html)
+        print(f"核对页 {args.html}，审核后可用于 --approve 的核对码", pack["proposal_sha"][:16])
+    else:
+        pipe.show(pack)
+
+
+def make_task(args):
+    fmt = args.format or detect_format(args.original)
+    case = dict(
+        task=args.task,
+        original=read(args.original),
+        facts=read(args.facts),
+        template=args.template,
+        format=fmt,
+    )
+    from . import provenance
+
+    sidecar = provenance.task_file(args.out)
+    require(not sidecar.exists() and not sidecar.is_symlink(), "任务记录已存在，请使用新提示文件名")
+    pack_sha = pipe.design(args.work, case, args.out)
+    provenance.record_task(args, fmt, pack_sha)
+
+
+def unpack(args):
+    from . import provenance
+
+    provenance.validate_prompt(args.prompt, args.format)
+    blocked = pipe.unpack(args.answer, args.out, args.format)
+    provenance.record_draft(args.out, args.prompt, blocked, args.format)
+
+
+def detect_format(file):
+    return "xml" if file.suffix.lower() in (".xml", ".dita", ".ditamap") else "md"
+
+
+def check(args):
+    rules = pipe.load_rules(args.work, args.template)
+    result = lint.compare(
+        read(args.original) if args.original else "",
+        read(args.candidate),
+        rules,
+        args.format or detect_format(args.candidate),
+    )
+    if args.out:
+        dump(args.out, result)
+    else:
+        print(json_text(result))
+    return int(any(x["severity"] == "error" for x in result["new"]))
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(
+        prog="docspec", description="DocSpec Kit · 离线资料设计、规范校验、审核与对照实验"
+    )
+    cli.add_argument("--version", action="version", version=__version__)
+    sub = cli.add_subparsers(required=True, dest="mode")
+    portable = (pipe.ROOT.parent / "compiled.json").is_file() and (
+        pipe.ROOT.parent / "SKILL.md"
+    ).is_file()
+
+    def command(name, label, fn):
+        p = sub.add_parser(name, help=label)
+        p.add_argument("work", type=Path, metavar="WORK")
+        p.set_defaults(func=fn)
+        return p
+
+    if not portable:
+        from . import bench
+
+        command("demo", "用纯虚构材料生成完整演示", lambda a: demo(a.work))
+        command("init", "建立新的私有资料工作区", lambda a: pipe.init(a.work))
+        p = command(
+            "prepare", "检查材料并生成分块提炼任务", lambda a: pipe.prepare(a.work, a.chunk_size)
+        )
+        p.add_argument("--chunk-size", type=int, default=12000)
+        command("collect", "验证来源并汇总为待审规则和范文说明", lambda a: pipe.collect(a.work))
+        p = command("inspect", "复查当前提案及核对码", inspect_proposal)
+        p.add_argument("--html", type=Path, help="把提案输出为离线筛选页")
+        p = command("build", "确认版本并生成独立写作包", lambda a: pipe.build(a.work, a.approve))
+        p.add_argument("--approve", required=True)
+        bench.register(sub)
+
+    command("list", "列出可选模板键", lambda a: print("\n".join(pipe.load_pack(a.work)["templates"])))
+    p = command(
+        "rules",
+        "列出适用规则的原始出处和例外",
+        lambda a: print(json_text(pipe.load_rules(a.work, a.template))),
+    )
+    p.add_argument("--template")
+    p = command("design", "生成写作任务文件", make_task)
+    p.add_argument("--original", required=True, type=Path, help="新写时提供空文本文件")
+    p.add_argument("--task", required=True)
+    p.add_argument("--facts", required=True, type=Path, help="产品变更依据的 UTF-8 文件路径")
+    p.add_argument("--template", required=True)
+    p.add_argument("--format", choices=["xml", "md"])
+    p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("unpack", help="将模型 JSON 分为设计意见和候选稿")
+    p.add_argument("answer", type=Path)
+    p.add_argument("out", type=Path)
+    p.add_argument("--format", choices=["md", "xml"], default="md")
+    p.add_argument("--prompt", type=Path, help="design 生成的任务文件，关联原稿、产品依据和规则版本")
+    p.set_defaults(func=unpack)
+    p = command("check", "检查候选稿，新增错误退出码为 1", check)
+    p.add_argument("candidate", type=Path)
+    p.add_argument("--original", type=Path)
+    p.add_argument("--format", choices=["md", "xml"])
+    p.add_argument("--template")
+    p.add_argument("--out", type=Path)
+    review.register(sub)
+    driver.register(sub, portable)
+    args = cli.parse_args(argv)
+    try:
+        for field in ("output", "out", "output_file", "output_dir", "lab", "html"):
+            if getattr(args, field, None):
+                target = getattr(args, field)
+                assert_private(target)
+                if hasattr(args, "work"):
+                    root = args.work.resolve()
+                    for folder in (root / "pack", root / "input"):
+                        require(
+                            not target.resolve().is_relative_to(folder.resolve()),
+                            "请将业务输出放在 input 和 pack 目录之外",
+                        )
+                    if (root / "compiled.json").is_file():
+                        require(not target.resolve().is_relative_to(root), "请将业务输出放在写作包之外")
+        if args.mode in ("demo", "init", "prepare", "collect", "build", "dsh-extract"):
+            assert_private(args.work)
+        return args.func(args) or 0
+    except (ValueError, OSError, RecursionError, KeyError) as error:
+        print(f"未完成：{error}", file=sys.stderr)
+        return 2

@@ -1,0 +1,18 @@
+{
+  "standards/writing.md": {
+    "rules": [
+      {"quote":"普通正文的数字和容量单位 GB、MB 之间必须有一个半角空格。命令和代码原文除外。","text":"正文数字与 GB、MB 间留一个半角空格","scope":"正文","exceptions":"命令、代码","severity":"error","check":{"kind":"unit_space","units":["GB","MB"],"space":true}},
+      {"quote":"图题和表题末尾不能有句号。","text":"图表标题末尾不加句号","scope":"图题、表题","exceptions":"未说明","severity":"error","check":{"kind":"caption_end","marks":"。."}},
+      {"quote":"配置参数须写清必填性和默认值。资料未写默认值时先核对产品，不得推断无默认值。","text":"依据变更材料说明是否必填及默认值，缺事实待确认","scope":"配置参数","exceptions":"非配置段落不适用","severity":"error","check":{"kind":"manual","when":"parameter"}},
+      {"quote":"中文正文的逗号必须全角。命令和代码原文除外。","text":"中文逗号用全角","scope":"中文正文","exceptions":"命令、代码","severity":"error","check":{"kind":"ascii_punct","marks":","}}
+    ]
+  },
+  "standards/structure.md": {
+    "rules": [
+      {"quote":"XML 中的 image 必须提供非空 href。","text":"image 的 href 不得为空","scope":"XML 图片","exceptions":"仅 XML","severity":"error","check":{"kind":"xml_attr","tag":"image","attr":"href"}},
+      {"quote":"存量参数表追加行须沿用原表列数。","text":"新增行沿用本表列数","scope":"参数表","exceptions":"新表另行设计","severity":"error","check":{"kind":"manual","when":"table"}}
+    ]
+  },
+  "templates/guide.md": {"purpose":"参数说明和操作指导","quote":"配置归档","sections":["前提条件","参数表"],"advice":["范文含参数、示例、说明三列。旧表可不同。不要照抄归档参数。"]},
+  "templates/practice.md": {"purpose":"解决一个业务场景","quote":"清理临时目录的实践","sections":["场景","准备工作","操作与验证"],"advice":["根据风险决定是否补充回退步骤。不要套用目录清理操作。"]}
+}

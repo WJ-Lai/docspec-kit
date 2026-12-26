@@ -1,0 +1,454 @@
+"""Create portable Skills from reviewed, traceable extractions."""
+
+import tempfile
+from pathlib import Path
+
+from . import prompts
+from .common import (
+    assert_private,
+    clean_dir,
+    digest,
+    dump,
+    get_json,
+    json_text,
+    plain,
+    read,
+    require,
+    save,
+)
+
+PACKAGE = Path(__file__).resolve().parent
+ROOT = PACKAGE.parent
+SKILL = "docspec-writing"
+ACCEPTED = {".md", ".txt", ".xml", ".dita", ".ditamap"}
+
+
+def init(work):
+    work = Path(work)
+    assert_private(work)
+    work.mkdir(mode=0o700, parents=True, exist_ok=False)
+    for name in ("standards", "templates"):
+        (work / "input" / name).mkdir(parents=True)
+    save(work / ".gitignore", "*\n")
+    print(f"已创建 {work}，请把规范放入 input/standards，范文放入 input/templates。")
+
+
+def materials(work):
+    root = Path(work) / "input"
+    clean_dir(root)
+    result = []
+    for name, kind in (("standards", "standard"), ("templates", "template")):
+        part = root / name
+        clean_dir(part)
+        files = []
+        for file in sorted(part.rglob("*")):
+            require(not file.is_symlink(), f"不接受链接 {file.name}")
+            if file.is_dir():
+                continue
+            if file.name in (".DS_Store", "Thumbs.db"):
+                continue
+            require(
+                file.suffix.lower() in ACCEPTED and file.is_file(),
+                f"不支持 {file.name}，先导出为 UTF-8 Markdown 或文本",
+            )
+            require(file.stat().st_nlink == 1, f"不接受硬链接 {file.name}")
+            text = read(file).lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+            key = file.relative_to(part).with_suffix("").as_posix()
+            require(
+                plain(text) and all(c.isprintable() for c in key) and key != "*",
+                f"材料为空或名称无效 {file.name}",
+            )
+            files.append(dict(kind=kind, key=key, file=file.relative_to(root).as_posix(), text=text))
+        require(files, f"请先放入材料 {part}")
+        require(len({x["key"].casefold() for x in files}) == len(files), f"{name} 有同名材料")
+        result.extend(files)
+    return result
+
+
+def snippets(text, size):
+    # Prefer heading/line boundaries. Split pathological single-line XML as a last resort.
+    start = 0
+    first = 1
+    while start < len(text):
+        end = min(start + size, len(text))
+        if end < len(text):
+            for marker in ("\n#", "\n\n", "\n"):
+                at = text.rfind(marker, start + size // 2, end)
+                if at >= 0:
+                    end = at + 1
+                    break
+        value = text[start:end]
+        if value.strip():
+            yield first, value
+        start = end
+        first += value.count("\n")
+
+
+def plan(work, size):
+    require(type(size) is int and 500 <= size <= 200000, "chunk-size 需在 500 到 200000 之间")
+    source = materials(work)
+    keys = [x["key"] for x in source if x["kind"] == "template"]
+    jobs, chunks = [], {}
+    for entry in source:
+        for first, block in snippets(entry["text"], size):
+            ident = f"part-{len(jobs) + 1:04d}"
+            kind, filename = entry["kind"], entry["file"]
+            body = prompts.extract_prompt(kind, filename, first, block, keys)
+            jobs.append(
+                dict(
+                    id=ident,
+                    kind=kind,
+                    key=entry["key"],
+                    file=filename,
+                    first=first,
+                    last=first + block.count("\n") - int(block.endswith("\n")),
+                    prompt_sha=digest(body),
+                )
+            )
+            chunks[ident] = (body, block)
+    return {
+        "version": 1,
+        "chunk_size": size,
+        "source_sha": digest(json_text(source)),
+        "jobs": jobs,
+    }, chunks
+
+
+def prepare(work, size=12000):
+    work = Path(work)
+    assert_private(work)
+    manifest, chunks = plan(work, size)
+    path = work / "extract"
+    path.mkdir(exist_ok=False)
+    (path / "responses").mkdir()
+    for ident, (body, _) in chunks.items():
+        save(path / "prompts" / (ident + ".txt"), body)
+    dump(path / "manifest.json", manifest)
+    print(f"已生成 {len(chunks)} 个提炼任务。逐份返回 responses/同名.json。")
+
+
+def verify(work):
+    path = Path(work) / "extract"
+    for p in (path, path / "prompts", path / "responses"):
+        clean_dir(p)
+    saved = get_json(path / "manifest.json")
+    current, chunks = plan(work, saved.get("chunk_size"))
+    require(current == saved, "原材料或提炼清单已变化，请在新工作区重新准备。")
+    for ident, (body, _) in chunks.items():
+        require(read(path / "prompts" / (ident + ".txt")) == body, f"{ident} 提示文件已变化")
+    return current, chunks
+
+
+def string_list(items):
+    return isinstance(items, list) and all(plain(x) for x in items)
+
+
+def collect(work):
+    work = Path(work)
+    manifest, chunks = verify(work)
+    items = {}
+    for job in manifest["jobs"]:
+        key = job["id"]
+        items[key] = get_json(work / "extract/responses" / (key + ".json"), model=True)
+    proposal = {"source_sha": manifest["source_sha"], "items": items}
+    compile_review(proposal, manifest, chunks)
+    dump(work / "proposal.json", proposal)
+    print("已生成 proposal.json。先对照原文核对规则范围、遗漏、例外和范文建议，再运行 inspect。")
+
+
+def compile_review(proposal, manifest, chunks):
+    from .lint import validate_check
+
+    items = proposal.get("items")
+    require(
+        proposal.get("source_sha") == manifest["source_sha"]
+        and isinstance(items, dict)
+        and set(items) == set(chunks),
+        "提案缺少材料、存在额外条目或来源已变化",
+    )
+    templates = {j["key"]: [] for j in manifest["jobs"] if j["kind"] == "template"}
+    rules, notes, seen = [], [], set()
+    for job in manifest["jobs"]:
+        jid = job["id"]
+        data = items[jid]
+        ref = f"{jid} {job['file']} L{job['first']}-{job['last']}"
+        require(
+            isinstance(data, dict) and isinstance(data.get("notes", ""), str),
+            f"{ref} 需要对象及字符串 notes",
+        )
+        if data.get("notes", "").strip():
+            notes.append(f"{ref} {data['notes']}")
+        template = job["kind"] == "template"
+        allowed = (
+            {"quote", "purpose", "advice", "sections", "notes"} if template else {"rules", "notes"}
+        )
+        require(set(data) <= allowed, f"{ref} 不支持额外字段 {set(data) - allowed}")
+        entries = [data] if template else data.get("rules")
+        require(
+            isinstance(entries, list) and (entries or data.get("notes", "").strip()),
+            f"{ref} 没有规则需在 notes 解释原因",
+        )
+        for index, item in enumerate(entries, 1):
+            require(isinstance(item, dict), f"{ref} 第 {index} 条格式错误")
+            quote = item.get("quote")
+            block = chunks[jid][1]
+            require(plain(quote) and quote in block, f"{ref} 第 {index} 条引文无法在本段定位")
+            src = {
+                "file": job["file"],
+                "part": jid,
+                "line": job["first"] + block[: block.index(quote)].count("\n"),
+            }
+            if template:
+                require(
+                    plain(item.get("purpose"))
+                    and string_list(item.get("sections"))
+                    and string_list(item.get("advice")),
+                    f"{ref} 需要 purpose/sections/advice",
+                )
+                templates[job["key"]].append({**item, "source": src})
+                continue
+            fields = {
+                "quote",
+                "text",
+                "scope",
+                "exceptions",
+                "severity",
+                "check",
+                "templates",
+                "formats",
+            }
+            require(
+                set(item) <= fields
+                and all(plain(item.get(k)) for k in ("text", "scope", "exceptions"))
+                and item.get("severity") in ("error", "warning"),
+                f"{ref} 第 {index} 条缺字段或级别错误",
+            )
+            applies = item.get("templates", ["*"])
+            require(
+                string_list(applies)
+                and (applies == ["*"] or (applies and set(applies) <= set(templates))),
+                f"{ref} 第 {index} 条模板键不存在",
+            )
+            check = item.get("check")
+            require(isinstance(check, dict), f"{ref} 未声明检查方式")
+            try:
+                validate_check(check)
+            except (ValueError, TypeError) as exc:
+                raise ValueError(f"{ref} 第 {index} 条 {exc}") from exc
+            formats = item.get("formats", ["xml"] if check["kind"] == "xml_attr" else ["md", "xml"])
+            require(
+                string_list(formats)
+                and formats
+                and set(formats) <= {"md", "xml"}
+                and (check["kind"] != "xml_attr" or formats == ["xml"]),
+                f"{ref} 格式范围错误",
+            )
+            key = digest(json_text([item, src]))[:12]
+            require(key not in seen, f"{ref} 出现重复规则")
+            seen.add(key)
+            rules.append(
+                {**item, "formats": formats, "templates": applies, "id": "R-" + key, "source": src}
+            )
+    require(rules, "尚未提取可供核对的规则")
+    spacing = {}
+    for rule in rules:
+        op = rule["check"]
+        if op["kind"] != "unit_space":
+            continue
+        for template in templates if rule["templates"] == ["*"] else rule["templates"]:
+            for fmt in rule["formats"]:
+                for unit in op.get("units", ["GB", "MB"]):
+                    scope = (template, fmt, unit)
+                    value = op.get("space", True)
+                    previous, origin = spacing.setdefault(scope, (value, rule["id"]))
+                    require(
+                        value == previous,
+                        f"{template} {fmt} {unit} 空格要求冲突 {origin} 与 {rule['id']}，请核对来源和适用范围",
+                    )
+    return {
+        "version": 1,
+        "source_sha": manifest["source_sha"],
+        "proposal_sha": digest(json_text(proposal)),
+        "rules": rules,
+        "templates": templates,
+        "notes": notes,
+    }
+
+
+def inspect(work):
+    manifest, chunks = verify(work)
+    return compile_review(get_json(Path(work) / "proposal.json"), manifest, chunks)
+
+
+def show(pack):
+    for r in pack["rules"]:
+        s = r["source"]
+        print(
+            f"{r['id']} [{r['severity']} / {r['check']['kind']}] {r['text']}  ({s['file']} L{s['line']})"
+        )
+        print(
+            f"  原文 {r['quote']!r}  范围 {r['scope']}  例外 {r['exceptions']}  模板 {r['templates']}"
+        )
+        print(f"  格式 {r['formats']}  检查 {r['check']}")
+    for key, segments in pack["templates"].items():
+        print(f"范文 {key}，{len(segments)} 段")
+        for s in segments:
+            print(" ", s["purpose"], s["sections"], s["advice"])
+            print(f"  依据 {s['source']['file']} L{s['source']['line']} {s['quote']!r}")
+    for n in pack["notes"]:
+        print("核对", n)
+    print("人工确认 proposal.json 以及对应原文后，使用 --approve", pack["proposal_sha"][:16])
+
+
+def write_skill(dest, pack):
+    save(dest / "LICENSE", read(ROOT / "LICENSE"))
+    dump(dest / "compiled.json", pack)
+    save(dest / "compiled.sha256", digest(json_text(pack)) + "\n")
+    save(dest / "SKILL.md", read(ROOT / "skills" / SKILL / "SKILL.md"))
+    lines = ["# 选取模板", "", "使用文件名对应的精确键。不要猜测相近版本。", ""]
+    for key, segments in pack["templates"].items():
+        lines.append(f"- {key}　{segments[0]['purpose']}")
+    save(dest / "references/templates.md", "\n".join(lines) + "\n")
+    save(dest / "references/checks.md", read(ROOT / "docs/checks.md"))
+    save(dest / "references/review.md", read(ROOT / "docs/review.md"))
+    portable = (
+        "__init__",
+        "common",
+        "lint",
+        "cli",
+        "pipeline",
+        "prompts",
+        "review",
+        "driver",
+        "provenance",
+    )
+    for src in [ROOT / "docspec.py", *(PACKAGE / (name + ".py") for name in portable)]:
+        save(dest / "scripts" / src.relative_to(ROOT), read(src))
+
+
+def build(work, approve):
+    work = Path(work)
+    assert_private(work)
+    pack = inspect(work)
+    require(approve == pack["proposal_sha"][:16], "未确认当前提案版本，请核对后运行 inspect。")
+    folder = work / "pack"
+    folder.mkdir(exist_ok=True)
+    clean_dir(folder)
+    require(not (folder / SKILL).exists(), "本版本已生成。请在新工作区制作下一版。")
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        target = Path(temp) / SKILL
+        write_skill(target, pack)
+        target.rename(folder / SKILL)
+    print("已生成", folder / SKILL)
+
+
+def load_pack(work):
+    work = Path(work)
+    portable = (work / "compiled.json").is_file() and (work / "SKILL.md").is_file()
+    folder = work if portable else work / "pack" / SKILL
+    clean_dir(folder)
+    text = read(folder / "compiled.json")
+    require(digest(text) == read(folder / "compiled.sha256").strip(), "资料包有变更，请重新构建。")
+    pack = get_json(folder / "compiled.json")
+    if not portable:
+        require(inspect(work) == pack, "来源或提案已经更新，请重新构建。")
+    return pack
+
+
+def select(pack, template=None):
+    if not template:
+        require(
+            all(r["templates"] == ["*"] for r in pack["rules"]),
+            "存在专用规则，请用 --template 指定模板",
+        )
+        return pack["rules"]
+    require(template in pack["templates"], f"未知模板 {template}，可用：{list(pack['templates'])}")
+    return [r for r in pack["rules"] if r["templates"] == ["*"] or template in r["templates"]]
+
+
+def load_rules(work, template=None):
+    return select(load_pack(work), template)
+
+
+def guidance(pack, key, case):
+    """Suggest relevant mechanical patterns once. Run the full ruleset locally."""
+    from .lint import for_format, triggered
+
+    selected = for_format(select(pack, key), case["format"])
+    context = "\n".join(case[k] for k in ("task", "facts", "original"))
+    manual, patterns = [], {}
+    for r in selected:
+        op = r["check"]
+        kind = op["kind"]
+        if kind == "manual":
+            if triggered(op, context):
+                manual.append({k: r[k] for k in ("id", "text", "scope", "exceptions", "severity")})
+            continue
+        if kind == "forbid":
+            hints = ["禁用 " + op["term"]] if op["term"] in context else []
+        elif kind == "unit_space":
+            space = "一个半角空格" if op.get("space", True) else "不留空格"
+            hints = [
+                f"数字与 {unit} 间{space}" for unit in op.get("units", ["GB", "MB"]) if unit in context
+            ]
+        elif kind == "ascii_punct":
+            hints = ["汉字旁不用 " + op.get("marks", ",")]
+        elif kind == "caption_end":
+            hints = ["图题表题末尾不用 " + op.get("marks", "。.")]
+        else:
+            hints = [f"<{op['tag']}> 需非空 {op['attr']} 属性"] if op["tag"] in context else []
+        for hint in hints:
+            patterns.setdefault(hint[:100], None)
+    examples = [{k: s[k] for k in ("purpose", "sections", "advice")} for s in pack["templates"][key]]
+    return json_text(
+        {
+            "人工判断": manual,
+            "正文提示（节选，完整机械检查在本地运行）": list(patterns)[:16],
+            "参考模板的写法（按需取舍）": examples,
+        }
+    )
+
+
+def experiment_inputs(work, case):
+    pack = load_pack(work)
+    return (
+        prompts.task_prompt(case),
+        json_text({"原始规范与范文": materials(work)}),
+        guidance(pack, case["template"], case),
+    )
+
+
+def design(work, case, output):
+    pack = load_pack(work)
+    material = guidance(pack, case["template"], case)
+    save(output, prompts.task_prompt(case) + "\n\n" + material)
+    print("已生成写作任务", output)
+    return digest(json_text(pack))
+
+
+def unpack(answer, out, fmt="md"):
+    result = get_json(answer, model=True)
+    require(
+        set(result) == {"design", "candidate", "risks", "pending"}
+        and plain(result["design"])
+        and isinstance(result["candidate"], str)
+        and string_list(result["risks"])
+        and string_list(result["pending"]),
+        "答复应包含 design、candidate 和数组 risks、pending",
+    )
+    require(plain(result["candidate"]) or result["pending"], "缺少候选全文")
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=False)
+    report = ["# 资料设计", "", result["design"]]
+    for field, label in [("pending", "待决事项"), ("risks", "风险及依据")]:
+        report += ["", "## " + label, ""] + (["- " + x for x in result[field]] or ["无"])
+    blocked = bool(result["pending"])
+    name = "incomplete.txt" if blocked else "candidate." + fmt
+    save(out / "design.md", "\n".join(report) + "\n")
+    save(out / name, result["candidate"])
+    print(
+        "有未决问题，仅输出不完整稿，补充依据后重新设计。"
+        if blocked
+        else "请核对设计稿，再发起本地评审。"
+    )
+    return blocked
