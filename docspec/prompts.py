@@ -61,9 +61,19 @@ DESIGN = """完成一次技术资料设计，在副本中拟稿。改动必须�
 没有问题和待决事项时使用空数组。"""
 
 
-def extract_prompt(kind, file, first, text, keys, version=2):
+def extract_prompt(kind, file, first, text, keys, version=3):
     data = {"source": file, "first_line": first, "template_keys": keys}
     standard = STANDARD if version == 1 else STANDARD + "\n\n" + ADVISORY
+    if version >= 3:
+        standard = "\n".join(
+            line
+            for line in standard.splitlines()
+            if not line.startswith('{"kind":"ascii_punct","marks":",;:"}')
+        )
+        standard += (
+            "\n通用标点约定默认不启用局部自动提醒。存在语境例外时，保留清晰的 manual 规则，不加 ascii_punct 探针。"
+            "只有确实适用于选定全部正文且无语义例外时，才按原文配置完整的机械检查。"
+        )
     # Keep original text intact for quote verification, even across apparent markup.
     return "\n\n".join(
         [

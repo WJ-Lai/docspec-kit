@@ -57,26 +57,30 @@ def rule_for_build(probe=None, examples=None):
 class Signals(unittest.TestCase):
     def test_pack_with_no_xml_rules_cannot_appear_fully_checked(self):
         from docspec import review
+
         with tempfile.TemporaryDirectory() as tmp:
-            p=Path(tmp)/"review"
-            pack=compile_items([rule_for_build()])
-            prompt=pipeline.guidance(pack,"1",dict(original="",facts="",task="新章",format="xml"))
-            self.assertIn("没有适用规则",prompt)
-            result=review.review("<p/>","<p>正文</p>",pack["rules"],"xml",p,pack_sha="sample")
+            p = Path(tmp) / "review"
+            pack = compile_items([rule_for_build()])
+            prompt = pipeline.guidance(
+                pack, "1", dict(original="", facts="", task="新章", format="xml")
+            )
+            self.assertIn("没有适用规则", prompt)
+            result = review.review("<p/>", "<p>正文</p>", pack["rules"], "xml", p, pack_sha="sample")
             self.assertTrue(any("没有适用规则" in text for text in result["manual"]))
-            self.assertIn("没有适用规则",(p/"review.html").read_text(encoding="utf8"))
-            self.assertFalse(json.loads((p/"decisions.json").read_bytes())["manual_checked"])
+            self.assertIn("没有适用规则", (p / "review.html").read_text(encoding="utf8"))
+            self.assertFalse(json.loads((p / "decisions.json").read_bytes())["manual_checked"])
 
     def test_value_checks_grouped_separately_from_specific_suggestions(self):
         from docspec import review
+
         with tempfile.TemporaryDirectory() as tmp:
-            p=Path(tmp)/"review"
-            review.review("","默认值：2GB\n容量为 8GB。",[UNIT],"md",p)
-            text=(p/"review.html").read_text(encoding="utf8")
-            self.assertIn("先确认取值含义 · 1",text)
-            self.assertIn("8 GB",text)
-            self.assertNotIn("2 GB",text)
-            self.assertIn("完整人工核对清单",text)
+            p = Path(tmp) / "review"
+            review.review("", "默认值：2GB\n容量为 8GB。", [UNIT], "md", p)
+            text = (p / "review.html").read_text(encoding="utf8")
+            self.assertIn("先确认取值含义 · 1", text)
+            self.assertIn("8 GB", text)
+            self.assertNotIn("2 GB", text)
+            self.assertIn("完整人工核对清单", text)
 
     def test_new_extractions_do_not_silently_activate_partial_punctuation(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 
 from . import bounds
 from .common import clean_dir, digest, get_json, json_text, read, require, save
-from .lint import compare
+from .lint import compare, for_format
 from .provenance import verify_draft
 
 
@@ -87,6 +87,8 @@ def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draf
     issues = compare(original, candidate, rules, fmt)
     by_id = {r["id"]: r for r in rules}
     checks = [_instruction(by_id[key]) for key in issues["manual"]]
+    if pack_sha and not for_format(rules, fmt):
+        checks.insert(0, f"所选模板对 {fmt} 没有适用规则。仅做基础格式检查，请核对规则覆盖范围。")
     if original and source != target:
         checks.append("XML 层级或属性变化。请核对标签、标识符、引用、复用及条件属性是否在允许范围内。")
     left, right = original.splitlines(keepends=True), candidate.splitlines(keepends=True)
@@ -311,6 +313,13 @@ def _present(plan):
         "在 decisions.json 中逐项填写 approve 或 reject。如有人工核对项，核对完毕后将 manual_checked 设为 true。",
     ]
     html = [f"<h1>{title}</h1><p>{help_text}</p>"]
+    outside = sum(bool(item.get("outside")) for item in plan["changes"])
+    errors = sum(x["severity"] == "error" for x in plan["issues"]["new"])
+    counts = (
+        f"越界 {outside} 处　新增错误 {errors} 处　其余提醒 {len(plan['issues']['new']) - errors} 处"
+    )
+    html.append(f'<div class="totals">{counts}</div>')
+    md.append(counts)
     if plan.get("guard"):
         desc = bounds.describe(plan["guard"])
         html.append(f"<aside>{escape(desc)}</aside>")
@@ -328,6 +337,15 @@ def _present(plan):
     if plan["template"]:
         md.extend(["适用模板", _literal(plan["template"])])
         html.append(f"<p>适用模板　{escape(plan['template'])}</p>")
+    if plan["draft"]:
+        note = plan["draft"].get("design")
+        require(isinstance(note, str), "缺少已核对的设计说明，请重新评审")
+        md.extend(["## 设计说明（模型拟稿）", _literal(note)])
+        html.append(
+            f"<details open><summary>设计说明（模型拟稿，需以产品依据核实）</summary><pre>{escape(note)}</pre></details>"
+        )
+    if plan["manual"] and "没有适用规则" in plan["manual"][0]:
+        html.append("<aside>" + escape(plan["manual"][0]) + "</aside>")
     for key, category in (("new", "新增问题"), ("historical", "历史问题"), ("resolved", "拟解决问题")):
         found = plan["issues"][key]
         heading = f"{category} · {len(found)}"
@@ -340,10 +358,30 @@ def _present(plan):
             ]
             report = "\n\n".join(rows)
             md.append(_literal(report))
-            opened = " open" if key == "new" else ""
-            html.append(
-                f"<details{opened}><summary>{heading}</summary><pre>{escape(report)}</pre></details>"
-            )
+            if key != "new":
+                html.append(
+                    f"<details><summary>{heading}</summary><pre>{escape(report)}</pre></details>"
+                )
+                continue
+            groups = {}
+            for x, row in zip(found, rows):
+                if x.get("verify_value"):
+                    name = "先确认取值含义"
+                elif x.get("probe"):
+                    name = "局部提醒　" + x["message"]
+                else:
+                    name = ("新增错误　" if x["severity"] == "error" else "提醒　") + x["message"]
+                groups.setdefault(name, []).append(row)
+            for name, group in groups.items():
+                opened = (
+                    " open"
+                    if name.startswith("新增错误") or (len(group) <= 3 and name != "先确认取值含义")
+                    else ""
+                )
+                body = escape("\n\n".join(group))
+                html.append(
+                    f"<details{opened}><summary>{escape(name)} · {len(group)}</summary><pre>{body}</pre></details>"
+                )
         elif key == "new":
             html.append("<p>程序未检出新增问题。请继续核对本次拟稿。</p>")
 
@@ -384,7 +422,8 @@ def _present(plan):
         checklist = "\n\n".join(plan["manual"])
         md.extend(["## 人工核对项", _literal(checklist)])
         html.append(
-            f"<aside><h2>人工核对项</h2><pre>{escape(checklist)}</pre>"
+            f"<aside><h2>人工核对项</h2><p>这些是适用要求，条数不代表发现了问题。</p>"
+            f"<details><summary>完整人工核对清单 · {len(plan['manual'])}</summary><pre>{escape(checklist)}</pre></details>"
             '<label><input type="checkbox" id="manual">我已按以上要求核对所选改动</label></aside>'
         )
     signature = base64.b64encode(hashlib.sha256(_JS.encode()).digest()).decode()
@@ -414,6 +453,9 @@ button:disabled{background:#d8e0e8;color:#45596c}button:enabled,summary,label{cu
 h1{font-size:clamp(25px,4vw,36px);margin:1em 0 .2em}h2{font-size:18px;margin:0}
 p{margin:.35rem 0 1.2rem;color:#425b72;overflow-wrap:anywhere}summary{font-size:14px;color:#425b72}
 details{margin-top:.6rem}code{font-size:.9em;font-weight:400}
+.totals{padding:12px 16px;border-radius:6px;background:#e5eff6;color:#244860;font-weight:600;margin-bottom:1em}
+details{background:#fff;border:1px solid #d6e1eb;border-radius:6px;padding:10px 14px;overflow-wrap:anywhere}
+summary{font-size:15px;color:#144f62;font-weight:600}details[open]>summary{margin-bottom:.6em}
 section{border-top:2px solid #d1dde8;margin-top:20px;padding-top:18px}
 label{display:inline-flex;align-items:center;gap:7px;padding:8px;border-radius:6px}
 input{accent-color:#00746c;flex:none;width:16px;height:16px;margin:0}

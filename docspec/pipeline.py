@@ -85,8 +85,8 @@ def snippets(text, size):
         first += value.count("\n")
 
 
-def plan(work, size, version=2):
-    require(type(version) is int and version in (1, 2), "不支持的提炼清单版本")
+def plan(work, size, version=3):
+    require(type(version) is int and version in (1, 2, 3), "不支持的提炼清单版本")
     require(type(size) is int and 500 <= size <= 200000, "chunk-size 需在 500 到 200000 之间")
     source = materials(work)
     keys = [x["key"] for x in source if x["kind"] == "template"]
@@ -154,6 +154,19 @@ def collect(work):
         items[key] = get_json(work / "extract/responses" / (key + ".json"), model=True)
     proposal = {"source_sha": manifest["source_sha"], "items": items}
     compile_review(proposal, manifest, chunks)
+    if manifest["version"] >= 3:
+        # Downgrade only a model's optional, context-dependent suggestion.
+        # Retain original responses for inspection. Never change approved packs,
+        # old extraction jobs, explicit hard checks or a human-edited proposal.
+        for key, item in items.items():
+            for i, rule in enumerate(item.get("rules", []), 1):
+                if rule["check"].get("probe", {}).get("kind") == "ascii_punct":
+                    rule["check"] = {"kind": "manual"}
+                    rule.pop("examples")
+                    note = f"{key} 第 {i} 条初次汇总时保留为人工标点规则，未启用 ascii_punct 局部提醒。可从原答复取回配置后用 trial 试跑。"
+                    item["notes"] = (item.get("notes", "") + "\n" + note).strip()
+                    print(note)
+        compile_review(proposal, manifest, chunks)
     dump(work / "proposal.json", proposal)
     print("已生成 proposal.json。先对照原文核对规则范围、遗漏、例外和范文建议，再运行 inspect。")
 
@@ -451,6 +464,11 @@ def guidance(pack, key, case):
                 "人工判断": manual,
                 "正文提示（节选，完整机械检查在本地运行）": list(patterns)[:16],
                 "参考模板的写法（按需取舍）": examples,
+                **(
+                    {}
+                    if selected
+                    else {"覆盖缺口": "所选模板对本格式没有适用规则。请加入待决事项，先核对规则范围。"}
+                ),
             },
             ensure_ascii=False,
             separators=(",", ":"),

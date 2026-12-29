@@ -253,6 +253,9 @@ class ReviewTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 run("review", candidate, self.folder)
             form = json.loads(self.form.read_text(encoding="utf-8"))
+            # A pack without applicable rules now requires an explicit acknowledgment.
+            self.assertIs(form["manual_checked"], False)
+            form["manual_checked"] = True
             self.answer(form, "approve")
             candidate.write_bytes(b"B\n")
             with self.assertRaises(ValueError):

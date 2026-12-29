@@ -111,13 +111,14 @@ def verify_draft(path, candidate, original, fmt, template, pack_sha):
         return None
     raw = read(marker)
     draft = parse_json(raw)
+    design = read(folder / "design.md")
     require(draft.get("blocked") is False, "有未决问题，请补充依据后重新设计")
     require(
         draft.get("schema") == 1
         and draft.get("format") == fmt
         and path.name == "candidate." + fmt
         and draft.get("candidate_sha256") == digest(candidate)
-        and draft.get("design_sha256") == digest(read(folder / "design.md")),
+        and draft.get("design_sha256") == digest(design),
         "候选稿、格式或设计说明与拆分答复时不符，请重新设计",
     )
     linked = draft.get("prompt") is not None
@@ -133,7 +134,7 @@ def verify_draft(path, candidate, original, fmt, template, pack_sha):
         )
     else:
         require(draft["task_sha256"] is None, "缺少关联的任务提示")
-    result = dict(draft_sha256=digest(raw), linked=linked)
+    result = dict(draft_sha256=digest(raw), linked=linked, design=design)
     if linked and task.get("guard"):
         result["guard"] = task["guard"]
     return result

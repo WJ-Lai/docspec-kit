@@ -104,12 +104,14 @@ def brief(report, rules):
     by_id = {r["id"]: r for r in rules}
     groups = {}
     for found in report["new"]:
-        groups.setdefault(found["id"], []).append(found)
-    for key, items in groups.items():
+        groups.setdefault((found["id"], bool(found.get("verify_value"))), []).append(found)
+    for (key, verify_value), items in groups.items():
         item = items[0]
         source = by_id.get(key, {}).get("source")
         ref = f"　{source['file']} L{source['line']}" if source else ""
         rank = "局部提醒" if item.get("probe") else item["severity"]
+        if verify_value:
+            rank = "先确认取值含义"
         print(f"{rank} {key}　{item['message']}　共 {len(items)} 处{ref}")
         for hit in items[:3]:
             tip = "　建议 " + hit["suggestion"] if hit.get("suggestion") else ""
@@ -121,12 +123,16 @@ def brief(report, rules):
 
 def check(args):
     rules = pipe.load_rules(args.work, args.template)
+    fmt = args.format or detect_format(args.candidate)
     result = lint.compare(
         read(args.original) if args.original else "",
         read(args.candidate),
         rules,
-        args.format or detect_format(args.candidate),
+        fmt,
     )
+    if not lint.for_format(rules, fmt):
+        result["coverage_warning"] = f"所选模板对 {fmt} 没有适用规则。请核对提案，不能据此认定合规。"
+        print(result["coverage_warning"], file=sys.stderr)
     if args.out:
         dump(args.out, result)
     if args.brief:
