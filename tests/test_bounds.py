@@ -44,6 +44,29 @@ class BoundedReview(unittest.TestCase):
         self.assertEqual(self.export("approve","reject"),old.replace("旧正文","新正文"))
         self.assertEqual(self.export("reject","reject"),old)
 
+    def test_adjacent_keeps_allowed_and_disallowed_changes_separate(self):
+        plan=self.plan("a\nb\nc\n","a\nB\nC\n",allow_lines="2")
+        self.assertEqual(len(plan["changes"]),2)
+        self.assertEqual(self.export("approve","reject"),"a\nB\nc\n")
+        old="重复行\n"*254
+        new="重复行\n"*100+"新写行\n"+"重复行\n"*153
+        self.plan(old,new,allow_lines="101")
+        self.assertEqual(self.export("approve"),new)
+
+    def test_xml_multiline_insert_anchored_even_for_identical_tags(self):
+        old="<table><tbody>\n<row>\n<entry>A</entry>\n</row>\n<row>\n<entry>C</entry>\n</row>\n</tbody></table>"
+        new=old.replace("<entry>C", "<entry>B</entry>\n</row>\n<row>\n<entry>C")
+        for key in ("table_row_after","insert_after"):
+            p=self.plan(old,new,"xml",**{key:4})
+            self.assertEqual(p["changes"][0]["start"],4)
+            self.assertEqual(self.export("approve"),new)
+
+    def test_block_example_is_not_a_real_table(self):
+        for prefix,suffix,pad in [("```md\n","```\n",""),("<!--\n","-->\n",""),("\n","","    ")]:
+            source=prefix+"".join(pad+x+"\n" for x in ("|表|B|","|---|---|","|A|B|"))+suffix
+            with self.subTest(prefix=prefix),self.assertRaises(ValueError):
+                bounds.make(source,"md",table_row_after=4)
+
     def test_disallow_invalid_limits(self):
         for x in ["0","3-1","4","-1","1,,2","one","1-3:1","1-2,0","1,","1.1","1-",""]:
             with self.subTest(x=x),self.assertRaises(ValueError):
@@ -86,6 +109,7 @@ class BoundedReview(unittest.TestCase):
              '</tbody></table>')
         for addition,ok in [('<row>\n<entry>C</entry><entry><ph>D</ph></entry>\n</row>',True),
                             ("<row><entry>C</entry></row>",False),
+                            ("<row><entry><entry>C</entry></entry><entry>D</entry></row>",False),
                             ("<row><entry>C</entry><entry>D</entry></row><p/>",False),
                             ("<row><entry>C</entry><entry>D</entry></row>尾随",False),
                             ('<row><entry namest="a">C</entry><entry>D</entry></row>',False),

@@ -54,6 +54,29 @@ def rule_for_build(probe=None, examples=None):
 
 
 class Signals(unittest.TestCase):
+    def test_advisory_scope_cannot_obscure_other_hard_checks(self):
+        hard = [dict(RULE,id="unit"),dict(RULE,id="label",check={"kind":"forbid","term":"参数_"})]
+        for text in ["# 参数_", "- 示例\n\n      - <code>\n\n正文 5GB。",
+                     "- 示例\n\n     - <!--\n\n正文 5GB。"]:
+            for rules in (hard, hard + [HEADING]):
+                with self.subTest(text=text):
+                    self.assertEqual(len(lint.lint(text,rules)), 1)
+
+    def test_advisory_anchors_do_not_move_errors_across_sections(self):
+        old = "# 主机\n默认容量 5GB。\n# 备机。"
+        new = "# 主机\n# 备机。\n默认容量 5GB。"
+        hard = dict(RULE,id="strict")
+        base = lint.compare(old,new,[hard])
+        self.assertEqual(len(base["new"]),1)
+        extended = lint.compare(old,new,[HEADING,hard])
+        for key in ("new","historical","resolved"):
+            self.assertEqual([r for r in extended[key] if r["id"]=="strict"],base[key])
+
+    def test_historical_pair_cannot_match_a_different_object(self):
+        old = "备机不限制\n主机额度 5GB。"
+        new = "备机额度 5GB。"
+        self.assertEqual(len(lint.compare(old,new,[UNIT])["new"]),1)
+
     def test_same_line_id_and_actual_count(self):
         text = "达到 87492 条，见 [#77320](https://example.org/issues/77320) 及 #32419。"
         self.assertEqual(matches(text, NUMBER), ["87492"])
