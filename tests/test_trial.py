@@ -25,6 +25,69 @@ GOOD = dict(
 
 
 class Trial(unittest.TestCase):
+    def control(self, **overrides):
+        row = dict(
+            id="c",
+            template="guide",
+            format="md",
+            kind="unit_gap",
+            before="旧值 2GB。",
+            good="旧值 2GB。\n命令 `c=5GB`。",
+            why="保留命令 <script> 和历史写法。",
+        )
+        return {**row, **overrides}
+
+    def test_controls_have_distinct_denominators_and_keep_uncovered_cases(self):
+        dump(
+            self.casefile,
+            {
+                "cases": [GOOD],
+                "controls": [
+                    self.control(),
+                    self.control(id="noisy", before="", good="固定文本 24GB、28GB。"),
+                    self.control(id="not-active", kind="forbid", good="旧值 2GB。\n合法词。"),
+                ],
+            },
+        )
+        self.run_cli("trial", self.work, "--cases", self.casefile, "--out", self.out, code=1)
+        r = get_json(self.out / "trial.json")
+        self.assertEqual(r["passed"], 1)
+        self.assertEqual(r["control_summary"], {"flagged": 1, "total": 3, "alerts": 2, "uncovered": 1})
+        self.assertEqual(len(r["controls"][0]["history"]), 1)
+        self.assertTrue(r["controls"][0]["coverage"])
+        self.assertFalse(r["controls"][2]["coverage"])
+        html = (self.out / "trial.html").read_text(encoding="utf8")
+        self.assertIn("合规稿被提醒 1 / 3", html)
+        self.assertIn("未覆盖 1", html)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertNotIn("<script>", html)
+
+    def test_control_only_is_not_a_measure_of_defect_detection(self):
+        dump(self.casefile, {"controls": [self.control()]})
+        self.run_cli("trial", self.work, "--cases", self.casefile, "--out", self.out)
+        r = get_json(self.out / "trial.json")
+        self.assertIsNone(r["passed"])
+        self.assertIn("不能判断漏报", (self.out / "trial.html").read_text(encoding="utf8"))
+
+    def test_invalid_controls_cannot_dilute_false_alarms(self):
+        for bad in [
+            self.control(id="u"),
+            self.control(id="d", good=GOOD["good"]),
+            self.control(why=" "),
+            self.control(format="xml", good="<topic>"),
+            self.control(good=FIXTURE["good"]),
+            self.control(good=FIXTURE["bad"]),
+            self.control(kind="manual"),
+            self.control(extra="forged"),
+            self.control(before=None),
+        ]:
+            dump(self.casefile, {"cases": [GOOD], "controls": [bad]})
+            self.run_cli("trial", self.work, "--cases", self.casefile, "--out", self.out, code=2)
+            self.assertFalse(self.out.exists())
+        dump(self.casefile, {"controls": [self.control(), self.control(id="t")]})
+        self.run_cli("trial", self.work, "--cases", self.casefile, "--out", self.out, code=2)
+        self.assertFalse(self.out.exists())
+
     def test_partial_target_and_reclassified_value_do_not_pass(self):
         too_short = dict(
             GOOD, id="short", before="", bad="缓存 89GB。", good="缓存 89 GB。", target="8"
