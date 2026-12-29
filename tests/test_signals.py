@@ -55,6 +55,27 @@ def rule_for_build(probe=None, examples=None):
 
 
 class Signals(unittest.TestCase):
+    def test_protected_nested_lists_stay_out_of_observations(self):
+        for marker in [
+            "<!--\n      - 5GB\n  -->",
+            "<code>\n      - 5GB\n  </code>",
+            "\n    ```sh\n      - 5GB\n    ```",
+            "\n    ~~~\n      - 5GB\n    ~~~",
+        ]:
+            with self.subTest(marker=marker):
+                text = "- 示例 " + marker + "\n\n正文 8GB。"
+                self.assertEqual(matches(text, UNIT), ["8GB"])
+
+    def test_rate_before_chinese_prose_is_not_a_path(self):
+        self.assertEqual(
+            matches("速率为 8GB/s时，样例为 2GB/min左右。文件 8GB/sys。", UNIT), ["8GB", "2GB"]
+        )
+
+    def test_review_visible_markdown_titles_even_with_literal_or_link(self):
+        self.assertEqual(matches("# [设置。](target)\n## [设置。](abc)`code`", HEADING), ["。"])
+        self.assertEqual(len(lint.compare("# 配置 `A`。", "# 配置 `B`。", [HEADING])["new"]), 1)
+        self.assertEqual(matches("# 设置。 `foo`", HEADING), [])
+
     def test_advisory_scope_cannot_obscure_other_hard_checks(self):
         hard = [
             dict(RULE, id="unit"),
