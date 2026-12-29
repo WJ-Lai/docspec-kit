@@ -11,6 +11,13 @@ from docspec import bounds, review
 
 
 class BoundedReview(unittest.TestCase):
+    def test_extra_xml_content_explains_the_actual_reason(self):
+        original = "<table>\n<row><entry>旧</entry></row>\n</table>"
+        more = original.replace("</table>", "<row><entry>新</entry></row>\n<p>其他</p>\n</table>")
+        p = self.plan(original, more, "xml", table_row_after=2)
+        self.assertIn("新增", p["changes"][0]["outside"])
+        self.assertNotIn("请指定", p["changes"][0]["outside"])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

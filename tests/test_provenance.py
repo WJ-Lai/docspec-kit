@@ -10,6 +10,16 @@ from pathlib import Path
 
 
 class LinkedReview(unittest.TestCase):
+    def test_wrong_source_before_unpack_must_not_match_prompt(self):
+        from docspec.common import digest
+
+        data = json.loads(self.task.read_bytes())
+        self.facts.write_bytes(b"changed")
+        data["facts_sha256"] = digest(self.facts.read_bytes())
+        self.task.write_text(json.dumps(data), encoding="utf8")
+        self.unpack(code=2)
+        self.assertFalse(self.draft.exists())
+
     def test_design_visible_and_inert_in_signed_review(self):
         data = json.loads(self.answer.read_bytes())
         data["design"] = (

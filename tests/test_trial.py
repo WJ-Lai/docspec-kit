@@ -25,6 +25,70 @@ GOOD = dict(
 
 
 class Trial(unittest.TestCase):
+    def test_partial_target_and_reclassified_value_do_not_pass(self):
+        too_short = dict(
+            GOOD, id="short", before="", bad="缓存 89GB。", good="缓存 89 GB。", target="8"
+        )
+        changed = dict(
+            GOOD,
+            id="role",
+            before="默认值：8GB",
+            bad="缓存 9GB。磁盘 8GB。",
+            good="缓存 9 GB。磁盘 8GB。",
+            target="9GB",
+        )
+        r = self.run_trial(too_short, changed, code=1)
+        self.assertEqual(r["passed"], 0)
+        self.assertEqual(r["cases"][1]["good_hits"][0]["match"], "8GB")
+
+    def test_no_score_for_duplicate_same_bad_or_multiple_changes(self):
+        own = dict(
+            GOOD,
+            id="copy",
+            before="",
+            bad="  " + FIXTURE["bad"] + "\n",
+            good="大小为 5 GB。",
+            target="5GB",
+        )
+        broad = dict(
+            GOOD,
+            id="two",
+            before="",
+            bad="配额 9GB，备份 7TB。",
+            good="配额 9 GB，备份 7 TB。",
+            target="配额 9GB，备份 7TB",
+        )
+        historic = dict(
+            GOOD,
+            id="old",
+            before="旧上限 12GB。",
+            bad="旧上限 24GB。",
+            good="旧上限 12GB。",
+            target="24GB",
+        )
+        fake = dict(
+            GOOD, id="wrongvalue", before="", bad="上限 3GB。", good="上限 5 GB。", target="3GB"
+        )
+        result = self.run_trial(GOOD, dict(GOOD, id="alias"), own, broad, historic, fake, code=1)
+        self.assertEqual([c["pass"] for c in result["cases"]], [True] + [False] * 5)
+        self.assertIn("重复", result["cases"][1]["reason"])
+        self.assertTrue(result["cases"][2]["reused"])
+        self.assertTrue(result["cases"][4]["good_history"])
+
+    def test_protect_inputs_for_library_and_nested_pack(self):
+        from docspec import trial
+
+        dst = self.work / "input/disallowed"
+        dump(self.casefile, {"cases": [GOOD]})
+        with self.assertRaises(ValueError):
+            trial.run(self.work, dst, cases=self.casefile)
+        self.assertFalse(dst.exists())
+        code = self.run_cli("inspect", self.work).strip().split()[-1]
+        self.run_cli("build", self.work, "--approve", code)
+        pkg = self.work / "pack/docspec-writing"
+        self.run_cli("trial", pkg, "--out", dst, "--cases", self.casefile, code=2)
+        self.assertFalse(dst.exists())
+
     def setUp(self):
         wd = tempfile.TemporaryDirectory()
         self.addCleanup(wd.cleanup)

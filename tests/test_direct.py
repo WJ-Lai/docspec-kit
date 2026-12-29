@@ -13,6 +13,37 @@ def load(p):
 
 
 class Direct(unittest.TestCase):
+    def test_direct_explains_no_automatic_coverage_or_facts_copy(self):
+        self.review()
+        page = (self.rev / "review.html").read_text(encoding="utf8")
+        self.assertIn("原文模式", page.split("<section>")[0])
+        self.assertIn("未启用自动风格检查", page)
+        self.assertNotIn("程序未检出新增问题", page)
+        self.assertIn("只写第一行", page)
+        self.assertIn("依据文件", page)
+        self.assertNotIn("产品要求", page)
+        r = json.loads(invoke("check", self.q, self.orig))
+        self.assertCountEqual(r["manual_sources"].values(), ["standards/a.md", "standards/b.xml"])
+        self.assertIn("standards/a.md", invoke("check", self.q, self.orig, "--brief"))
+
+    def test_quick_recognizes_current_directory_and_original_xml(self):
+        import os
+
+        from docspec import pipeline
+
+        cwd = Path.cwd()
+        try:
+            os.chdir(self.q)
+            self.assertEqual(pipeline.load_pack(Path("."))["mode"], "originals")
+        finally:
+            os.chdir(cwd)
+        orig = self.base / "x.xml"
+        orig.write_text("<p>旧</p>", encoding="utf8")
+        bad = self.base / "copy.txt"
+        bad.write_text("<p>新", encoding="utf8")
+        r = json.loads(invoke("check", self.q, bad, "--original", orig, success=False))
+        self.assertEqual(r["new"][0]["id"], "XML_PARSE")
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

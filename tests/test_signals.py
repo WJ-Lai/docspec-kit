@@ -55,6 +55,21 @@ def rule_for_build(probe=None, examples=None):
 
 
 class Signals(unittest.TestCase):
+    def test_coincident_quantity_and_unit_require_same_value_decision(self):
+        for text in ["默认值：50000GB", "| 默认值 | 50000GB |", "<p>默认值：50000GB</p>"]:
+            items = lint.lint(text, [NUMBER, UNIT], "xml" if text.startswith("<") else "md")
+            self.assertEqual(len(items), 2)
+            self.assertTrue(all(r.get("verify_value") for r in items))
+
+    def test_switching_the_role_of_a_value_rechecks_it(self):
+        for fmt in ("md", "xml"):
+            tag = "<p>{}</p>" if fmt == "xml" else "{}"
+            a, b = tag.format("默认值：8GB"), tag.format("缓存为 8GB。")
+            for left, right in ((a, b), (b, a)):
+                result = lint.compare(left, right, [UNIT], fmt)
+                self.assertEqual([h["match"] for h in result["new"]], ["8GB"])
+                self.assertEqual(result["historical"], [])
+
     def test_pack_with_no_xml_rules_cannot_appear_fully_checked(self):
         from docspec import review
 
