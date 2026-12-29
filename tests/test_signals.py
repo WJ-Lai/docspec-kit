@@ -76,6 +76,37 @@ class Signals(unittest.TestCase):
         old = "备机不限制\n主机额度 5GB。"
         new = "备机额度 5GB。"
         self.assertEqual(len(lint.compare(old,new,[UNIT])["new"]),1)
+        for x,y,fmt in [
+            ("| 节点 B | 不限制 |\n| 节点 A | 5GB |","| 节点 B | 5GB |","md"),
+            ('<d>\n<p id="b">不限</p>\n<p id="a">容量 5GB。</p>\n</d>',
+             '<d>\n<p id="b">容量 5GB。</p>\n</d>',"xml")]:
+            with self.subTest(fmt=fmt):
+                self.assertEqual(len(lint.compare(x,y,[UNIT],fmt)["new"]),1)
+
+    def test_ports_files_and_versions_with_quantity_like_context(self):
+        value = "访问 10.0.0.1:12345 连接服务。主机 nodeA:12345 连接服务。至少 20241001 版。"
+        self.assertFalse(matches(value,NUMBER))
+        self.assertEqual(matches("上限:12345 条。",NUMBER),["12345"])
+        self.assertFalse(matches("软件包 4GB.zip，路径 5GB/a。",UNIT))
+        self.assertEqual(matches("传输率是 4GB/s。时间为 7ms。",UNIT),["4GB","7ms"])
+
+    def test_conditional_guide_recognizes_caption_markers(self):
+        for trigger,mark in [("table","表题应保持简洁。"),("table","## Table 1. Configuration"),
+                             ("figure","## Figure 1. Architecture")]:
+            rule=dict(RULE,id="x",check={"kind":"manual","when":trigger})
+            self.assertEqual(lint.compare("",mark,[rule])["manual"],["x"])
+
+    def test_markdown_closing_syntax_does_not_apply_to_xml_titles(self):
+        self.assertEqual(matches("<doc><title>警示。 ###</title></doc>",HEADING,fmt="xml"),[])
+        self.assertEqual(matches("# 警示。 ###", HEADING), ["。"])
+        self.assertEqual(matches("# 名称" + " " * 600 + "准确。",HEADING), ["。"])
+
+    def test_changing_only_the_example_does_not_create_a_second_check(self):
+        rule=rule_for_build({"kind":"time_colon"},
+                            [dict(format="md",bad="当日 12：51",good="当日 12:51")])
+        other=dict(rule,examples=[dict(format="md",bad="当日 08：55",good="当日 08:55")])
+        with self.assertRaisesRegex(ValueError,"重复"):
+            compile_items([rule,other])
 
     def test_same_line_id_and_actual_count(self):
         text = "达到 87492 条，见 [#77320](https://example.org/issues/77320) 及 #32419。"

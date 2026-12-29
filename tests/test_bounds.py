@@ -67,6 +67,21 @@ class BoundedReview(unittest.TestCase):
             with self.subTest(prefix=prefix),self.assertRaises(ValueError):
                 bounds.make(source,"md",table_row_after=4)
 
+    def test_previous_xml_spanning_rows_do_not_define_a_simple_column_count(self):
+        xml = ('<table><tbody>\n<tr><td rowspan="2">A</td><td>A1</td></tr>\n'
+               '<tr><td>B1</td></tr>\n</tbody></table>')
+        for source in [xml,xml.replace(' rowspan="2"','')]:
+            with self.assertRaises(ValueError):
+                bounds.make(source,"xml",table_row_after=3)
+
+    def test_do_not_add_comment_boundaries_or_table_escape_into_md(self):
+        source = "| 字段 | 值 |\n| --- | --- |\n| 甲 | 乙 |\n"
+        for row in ["| 名称 | <!-- 注释 |\n", "| 名称 | `a+b` | c |\n", "| 项 | 值 \\\\| 额外列 |\n"]:
+            with self.subTest(row=row):
+                self.plan(source,source+row,table_row_after=3)
+                with self.assertRaises(ValueError):
+                    self.export("approve")
+
     def test_disallow_invalid_limits(self):
         for x in ["0","3-1","4","-1","1,,2","one","1-3:1","1-2,0","1,","1.1","1-",""]:
             with self.subTest(x=x),self.assertRaises(ValueError):
@@ -156,6 +171,14 @@ class BoundedReview(unittest.TestCase):
         answer=self.root/"answer"
         dump(answer,dict(design="修改",candidate="越界\n乙\n丙\n",pending=[],risks=[]))
         draft=self.root/"draft"
+        sidecar=self.root/"task.task.json"
+        original=sidecar.read_bytes()
+        altered=json.loads(original)
+        for g in (None,{"allow_lines":"1"}):
+            dump(sidecar,dict(altered,guard=g))
+            invoke("unpack",answer,draft,"--prompt",task,script=script,success=False)
+            self.assertFalse(draft.exists())
+        sidecar.write_bytes(original)
         invoke("unpack",answer,draft,"--prompt",task,script=script)
         cand=draft/"candidate.md"
         invoke("review",kit,orig,cand,self.folder,"--template","guide","--allow-lines","1",
