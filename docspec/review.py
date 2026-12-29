@@ -106,6 +106,8 @@ def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draf
         issues=issues,
         manual=checks,
     )
+    if any(r["id"].startswith("RAW-") for r in rules):
+        plan["direct"] = True
     if guard:
         plan["guard"] = guard
         for change in plan["changes"]:
@@ -324,8 +326,13 @@ def _present(plan):
         desc = bounds.describe(plan["guard"])
         html.append(f"<aside>{escape(desc)}</aside>")
         md.append(desc)
+    direct = plan.get("direct", False)
+    if direct:
+        mode = "原文模式，未启用自动风格检查。请逐份核对正式规范。"
+        html.append(f"<aside>{mode}</aside>")
+        md.append(mode)
     if plan["pack_sha256"]:
-        version = "写作包版本　" + plan["pack_sha256"][:16]
+        version = ("原始材料版本　" if direct else "写作包版本　") + plan["pack_sha256"][:16]
         if plan["draft"] and plan["draft"].get("linked"):
             message = "已关联原稿、任务、产品依据和设计说明，导出前将复查版本。"
         elif plan["draft"]:
@@ -338,6 +345,22 @@ def _present(plan):
         md.extend(["适用模板", _literal(plan["template"])])
         html.append(f"<p>适用模板　{escape(plan['template'])}</p>")
     if plan["draft"]:
+        if plan["draft"].get("linked"):
+            d = plan["draft"]
+            require(
+                all(isinstance(d.get(k), str) for k in ("task", "facts_file", "facts_sha256")),
+                "缺少关联任务，请重新评审",
+            )
+            context = (
+                d["task"]
+                + "\n依据文件　"
+                + d["facts_file"]
+                + "（摘要前 16 位 "
+                + d["facts_sha256"][:16]
+                + "，请另开原文件核对）"
+            )
+            md.extend(["## 任务与依据", _literal(context)])
+            html.append(f"<details><summary>任务与依据</summary><pre>{escape(context)}</pre></details>")
         note = plan["draft"].get("design")
         require(isinstance(note, str), "缺少已核对的设计说明，请重新评审")
         md.extend(["## 设计说明（模型拟稿）", _literal(note)])
@@ -382,8 +405,8 @@ def _present(plan):
                 html.append(
                     f"<details{opened}><summary>{escape(name)} · {len(group)}</summary><pre>{body}</pre></details>"
                 )
-        elif key == "new":
-            html.append("<p>程序未检出新增问题。请继续核对本次拟稿。</p>")
+        elif key == "new" and not direct and not any("没有适用规则" in s for s in plan["manual"]):
+            html.append("<p>已启用的检查未发现新增规范问题。请另行核对改动边界和人工项。</p>")
 
     for item in plan["changes"]:
         cid = item["id"]

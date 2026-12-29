@@ -1,11 +1,12 @@
 """Run an unapproved proposal or a portable pack against separate author examples."""
 
+import re
 import tempfile
 from html import escape
 from pathlib import Path
 
 from . import lint, pipeline, probes, review
-from .common import assert_private, dump, get_json, plain, read, require, save
+from .common import assert_output, dump, get_json, plain, read, require, save
 
 _FIELDS = {"id", "kind", "template", "format", "before", "bad", "good", "target"}
 _SUPPORTED = (set(lint._OPTIONS) - {"manual"}) | set(probes._FIELDS)
@@ -18,6 +19,26 @@ def _lf(text):
 def _name(rule):
     op = rule["check"]
     return op.get("probe", op)["kind"]
+
+
+def _change_only_at_hit(bad, good, pos, hit, kind, limit):
+    """Count a hit only if the matched source is completely inside the target.
+
+    Decline to score discontinuous mixed text or entity expansions, where the
+    raw XML offset alone is insufficient to reconstruct the source range.
+    """
+    value = hit["match"]
+    if kind == "xml_attr":
+        tag = re.match(r"""<(?:[^'"><]|"[^"]*"|'[^']*')+>""", bad[pos:])
+        if not tag:
+            return False
+        value = tag[0]
+    if not bad.startswith(value, pos) or pos + len(value) > limit:
+        return False
+    if kind in ("unit_gap", "quantity_group", "time_colon"):
+        return good == bad[:pos] + hit["suggestion"] + bad[pos + len(value) :]
+    head, tail = bad[:pos], bad[pos + len(value) :]
+    return len(good) >= len(head) + len(tail) and good.startswith(head) and good.endswith(tail)
 
 
 def _run_case(pack, c):
@@ -40,12 +61,13 @@ def _run_case(pack, c):
     rules = lint.for_format(pipeline.select(pack, c["template"]), fmt)
     names = {r["id"]: _name(r) for r in rules}
     reused = any(
-        _lf(x["bad"]) == bad and _lf(x["good"]) == good
+        _lf(x["bad"]).strip() == bad.strip()
         for rule in pack["rules"]
         for x in rule.get("examples", [])
         if x["format"] == fmt
     )
-    found, noise = [lint.compare(before, v, rules, fmt)["new"] for v in (bad, good)]
+    error_result, clean_result = [lint.compare(before, v, rules, fmt) for v in (bad, good)]
+    found, noise = error_result["new"], clean_result["new"]
     for h in found + noise:
         require(h["id"] != "XML_PARSE", "试跑文稿格式不支持")
     offsets = [0] + [i + 1 for i, ch in enumerate(bad) if ch == "\n"]
@@ -64,10 +86,21 @@ def _run_case(pack, c):
         issues.append("目标位置未收到对应提醒")
     elif any(h.get("verify_value") for h in target_hits):
         issues.append("取值需人工判定，尚不能给出明确建议")
+    elif len(target_hits) == 1:
+        hit = target_hits[0]
+        pos = offsets[hit["line"] - 1] + hit["column"] - 1
+        if not _change_only_at_hit(bad, good, pos, hit, c["kind"], start + len(target)):
+            issues.append("目标未完整覆盖命中，或两稿差异不止此处预期修正")
     if len(found) > len(target_hits) or len(target_hits) > 1:
         issues.append("错误稿另有新增或重复提醒")
     if noise:
         issues.append("合规稿出现新增提醒")
+
+    def history(report):
+        return sorted((h["id"], h["match"], bool(h.get("verify_value"))) for h in report["historical"])
+
+    if history(error_result) != history(clean_result):
+        issues.append("两稿的历史问题不一致，请核对位置和语境")
     return {
         **c,
         "pass": not issues,
@@ -75,6 +108,8 @@ def _run_case(pack, c):
         "reused": reused,
         "bad_hits": found,
         "good_hits": noise,
+        "bad_history": error_result["historical"],
+        "good_history": clean_result["historical"],
     }
 
 
@@ -119,7 +154,7 @@ def _document(pack, candidate, template, original, fmt):
 
 def run(work, out, *, candidate=None, template=None, original=None, fmt=None, cases=None):
     work, out = Path(work), Path(out)
-    assert_private(out)
+    assert_output(work, out)
     require(not out.exists() and not out.is_symlink(), "请为试跑指定新的输出目录")
     require(cases or candidate, "至少提供 --cases 或 --candidate")
     require(
@@ -145,10 +180,16 @@ def run(work, out, *, candidate=None, template=None, original=None, fmt=None, ca
             set(obj) == {"cases"} and isinstance(rows, list) and rows, "需要包含非空 cases 数组的对象"
         )
         seen = set()
+        questions = set()
         for c in rows:
             result = _run_case(pack, c)
             require(result["id"] not in seen, "案例编号重复")
             seen.add(result["id"])
+            content = (c["template"], c["format"], c["kind"], _lf(c["bad"]).strip())
+            if content in questions:
+                result["pass"] = False
+                result["reason"] = "本批重复错误稿，不重复计分"
+            questions.add(content)
             report["cases"].append(result)
         report["passed"] = sum(r["pass"] for r in report["cases"])
     if candidate:
@@ -267,6 +308,10 @@ def render(report):
                 details += f"<small>{label}</small><pre>{escape(c[k]) or '（空）'}</pre>"
                 if k != "before":
                     details += _evidence(c[k + "_hits"])
+                    if c[k + "_history"]:
+                        details += "<small>被归为历史问题，请核对语境</small>" + _evidence(
+                            c[k + "_history"]
+                        )
             body.append(f"<details{'' if c['pass'] else ' open'}>{details}</details>")
     if report["document"]:
         body.append(_report_doc(report["document"]))

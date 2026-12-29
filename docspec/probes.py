@@ -75,7 +75,9 @@ _EMPHASIS = re.compile(r"(?<![A-Za-z0-9_*])(\*\*|__)([^*_\n\0]{1,200})\1(?![A-Za
 
 
 def _standalone_default(left, right):
-    return bool(_DEFAULT.fullmatch(left) and right.strip() in ("", "|"))
+    # A grouping and a spacing probe can see the same value. Do not advise
+    # inserting commas while asking whether its unit is part of a literal.
+    return bool(_DEFAULT.fullmatch(left) and re.fullmatch(r"\s*(?:[A-Za-z]{1,12}\s*)?\|?\s*", right))
 
 
 def _quantity_range(left):

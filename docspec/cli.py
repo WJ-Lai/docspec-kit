@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import __version__, bounds, driver, lint, review
 from . import pipeline as pipe
-from .common import assert_private, digest, dump, get_json, json_text, read, require
+from .common import assert_output, assert_private, digest, dump, get_json, json_text, read, require
 
 
 def demo(work):
@@ -102,6 +102,8 @@ def brief(report, rules):
     counts = [len(report[k]) for k in ("new", "historical", "resolved", "manual")]
     print("新增 {} 处，历史 {} 处，拟解决 {} 处，人工核对 {} 条。".format(*counts))
     by_id = {r["id"]: r for r in rules}
+    for key, path in report.get("manual_sources", {}).items():
+        print(f"人工核对 {key}　{path}")
     groups = {}
     for found in report["new"]:
         groups.setdefault((found["id"], bool(found.get("verify_value"))), []).append(found)
@@ -123,7 +125,11 @@ def brief(report, rules):
 
 def check(args):
     rules = pipe.load_rules(args.work, args.template)
-    fmt = args.format or detect_format(args.candidate)
+    fmt = args.format or (
+        "xml"
+        if args.original and detect_format(args.original) == "xml"
+        else detect_format(args.candidate)
+    )
     result = lint.compare(
         read(args.original) if args.original else "",
         read(args.candidate),
@@ -132,6 +138,7 @@ def check(args):
     )
     if any(rule["id"].startswith("RAW-") for rule in rules):
         result["coverage_warning"] = "原文模式不做自动风格检查。请逐份核对正式规范。"
+        result["manual_sources"] = {rule["id"]: rule["source"]["file"] for rule in rules}
         print(result["coverage_warning"], file=sys.stderr)
     elif not lint.for_format(rules, fmt):
         result["coverage_warning"] = f"所选模板对 {fmt} 没有适用规则。请核对提案，不能据此认定合规。"
@@ -225,21 +232,10 @@ def main(argv=None):
         for field in ("output", "out", "output_file", "output_dir", "lab", "html"):
             if getattr(args, field, None):
                 target = getattr(args, field)
-                assert_private(target)
                 if hasattr(args, "work"):
-                    root = args.work.resolve()
-                    if (root / "mode.json").exists():
-                        require(
-                            not target.resolve().is_relative_to(root), "请将业务输出放在 quick 目录之外"
-                        )
-                        root = root.parent
-                    for folder in (root / "pack", root / "input"):
-                        require(
-                            not target.resolve().is_relative_to(folder.resolve()),
-                            "请将业务输出放在 input 和 pack 目录之外",
-                        )
-                    if (root / "compiled.json").is_file():
-                        require(not target.resolve().is_relative_to(root), "请将业务输出放在写作包之外")
+                    assert_output(args.work, target)
+                else:
+                    assert_private(target)
         if args.mode in ("demo", "init", "prepare", "collect", "build", "dsh-extract"):
             assert_private(args.work)
         return args.func(args) or 0

@@ -492,7 +492,14 @@ def _project_group(before, after, findings, captions, *, advisory):
                         # Two different objects can share a row layout and an
                         # offending value after one of them has been deleted.
                         continue
-                key = (b + 1, row["column"] + shift, row["id"], row["match"], captions.get(id(row)))
+                key = (
+                    b + 1,
+                    row["column"] + shift,
+                    row["id"],
+                    row["match"],
+                    captions.get(id(row)),
+                    bool(row.get("verify_value")),
+                )
                 mapping[key].append(index)
     return mapping
 
@@ -528,7 +535,14 @@ def compare(before: str, after: str, rules: list[dict], fmt: str = "md") -> dict
     )
     matched = set()
     for row, _ in current.findings:
-        key = row["line"], row["column"], row["id"], row["match"], current.captions.get(id(row))
+        key = (
+            row["line"],
+            row["column"],
+            row["id"],
+            row["match"],
+            current.captions.get(id(row)),
+            bool(row.get("verify_value")),
+        )
         if positions.get(key):
             matched.add(positions[key].pop())
             result["historical"].append(row)

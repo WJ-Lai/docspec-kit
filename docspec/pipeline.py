@@ -53,6 +53,7 @@ def quick(work):
 
 def _direct_pack(work):
     clean_dir(work)
+    work = work.resolve()
     require(
         work.name == "quick"
         and not (work / "compiled.json").exists()

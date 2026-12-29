@@ -253,7 +253,12 @@ def _xml_row(source, n, start=None):
     parser.EndElementHandler = leave
     parser.CharacterDataHandler = contents
     _run(parser, source)
-    require(len(result) == 1, "请指定完整 XML 表格行的结束行号")
+    require(
+        len(result) == 1,
+        "请指定完整 XML 表格行的结束行号"
+        if start is None
+        else "新增内容应恰好是一行完整的 XML 表格行，不能附加其他节点",
+    )
     parent, name, cells = result[0]
     require(widths[parent] == {len(cells)}, "同一 XML 行组包含跨行、跨列或不等宽的单元格")
     return name, cells

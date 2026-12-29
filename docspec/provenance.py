@@ -68,15 +68,25 @@ def validate_prompt(prompt, fmt):
     require(marker, "无法识别任务提示")
     definition, _ = json.JSONDecoder().raw_decode(body)
     require(isinstance(definition, dict), "任务依据需为对象")
+    require(
+        definition.get("template") == task["template"]
+        and definition.get("format") == fmt
+        and plain(definition.get("task")),
+        "任务记录与提示中的手册、任务或格式不符",
+    )
     for key, title in (("original", "原稿"), ("facts", "产品依据")):
         path = _linked(prompt.parent, task.get(key))
-        require(task.get(key + "_sha256") == digest(read(path)), f"{title}已变化，请重新设计")
+        actual = read(path)
+        require(
+            task.get(key + "_sha256") == digest(actual) and definition.get(key) == actual,
+            f"{title}已变化，请重新设计",
+        )
     if task.get("guard") is not None:
         original = read(_linked(prompt.parent, task["original"]))
         bounds.validate(task["guard"], original, fmt)
     expected = bounds.describe(task["guard"]) if task.get("guard") else None
     require(definition.get("改动边界") == expected, "任务记录与提示中的改动边界不一致")
-    return task, digest(raw)
+    return {**task, "instruction": definition["task"]}, digest(raw)
 
 
 def record_draft(out, prompt, blocked, fmt):
@@ -135,6 +145,12 @@ def verify_draft(path, candidate, original, fmt, template, pack_sha):
     else:
         require(draft["task_sha256"] is None, "缺少关联的任务提示")
     result = dict(draft_sha256=digest(raw), linked=linked, design=design)
+    if linked:
+        result.update(
+            task=task["instruction"],
+            facts_file=Path(task["facts"]).name,
+            facts_sha256=task["facts_sha256"],
+        )
     if linked and task.get("guard"):
         result["guard"] = task["guard"]
     return result

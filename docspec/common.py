@@ -87,3 +87,22 @@ def assert_private(directory):
 def clean_dir(folder):
     folder = Path(folder)
     require(folder.is_dir() and not folder.is_symlink(), f"目录缺失或为链接：{folder.name}")
+
+
+def assert_output(work, target):
+    """Keep business output separate from inputs, source code and published packs."""
+    assert_private(target)
+    root = Path(work).resolve()
+    out = Path(target).resolve()
+    if (root / "mode.json").exists():
+        require(not out.is_relative_to(root), "请将业务输出放在 quick 目录之外")
+        root = root.parent
+    if (root / "compiled.json").is_file():
+        require(not out.is_relative_to(root), "请将业务输出放在写作包之外")
+        if root.parent.name == "pack" and (root.parent.parent / "input").is_dir():
+            root = root.parent.parent
+    for protected in ("input", "pack", "quick"):
+        require(
+            not out.is_relative_to((root / protected).resolve()),
+            "请将业务输出放在 input、pack 和 quick 目录之外",
+        )
