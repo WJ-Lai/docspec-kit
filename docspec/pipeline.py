@@ -420,8 +420,8 @@ def write_skill(dest, pack):
     for key, segments in pack["templates"].items():
         lines.append(f"- {key}　{segments[0]['purpose']}")
     save(dest / "references/templates.md", "\n".join(lines) + "\n")
-    save(dest / "references/checks.md", read(ROOT / "docs/checks.md"))
-    save(dest / "references/review.md", read(ROOT / "docs/review.md"))
+    for ref in ("checks.md", "review.md", "trial.md"):
+        save(dest / "references" / ref, read(ROOT / "docs" / ref))
     portable = (
         "__init__",
         "common",
