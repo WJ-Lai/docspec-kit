@@ -79,7 +79,7 @@ def replay(work):
             save(work / "input" / name, text)
         elif name != "answers.json":
             save(work / name, text)
-    pipeline.prepare(work)
+    pipeline.prepare(work, version=3)
     for ident, answer in records["responses"].items():
         dump(work / "extract/responses" / f"{ident}.json", answer)
     pipeline.collect(work)

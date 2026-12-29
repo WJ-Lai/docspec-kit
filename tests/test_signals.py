@@ -106,7 +106,7 @@ class Signals(unittest.TestCase):
             (w / "input/templates/book.md").write_text(TEMPLATE["quote"], encoding="utf8")
             invoke("prepare", w)
             version = json.loads((w / "extract/manifest.json").read_bytes())["version"]
-            self.assertEqual(version, 3)
+            self.assertEqual(version, 4)
             self.assertIn(
                 "默认不启用", (w / "extract/prompts/part-0001.txt").read_text(encoding="utf8")
             )

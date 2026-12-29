@@ -145,8 +145,8 @@ def snippets(text, size):
         first += value.count("\n")
 
 
-def plan(work, size, version=3):
-    require(type(version) is int and version in (1, 2, 3), "不支持的提炼清单版本")
+def plan(work, size, version=4):
+    require(type(version) is int and version in (1, 2, 3, 4), "不支持的提炼清单版本")
     require(type(size) is int and 500 <= size <= 200000, "chunk-size 需在 500 到 200000 之间")
     source = materials(work)
     keys = [x["key"] for x in source if x["kind"] == "template"]
@@ -176,10 +176,10 @@ def plan(work, size, version=3):
     }, chunks
 
 
-def prepare(work, size=12000):
+def prepare(work, size=12000, *, version=4):
     work = Path(work)
     assert_private(work)
-    manifest, chunks = plan(work, size)
+    manifest, chunks = plan(work, size, version=version)
     path = work / "extract"
     path.mkdir(exist_ok=False)
     (path / "responses").mkdir()
@@ -345,7 +345,8 @@ def compile_review(proposal, manifest, chunks):
                 string_list(formats)
                 and formats
                 and set(formats) <= {"md", "xml"}
-                and (check["kind"] != "xml_attr" or formats == ["xml"]),
+                and (check["kind"] != "xml_attr" or formats == ["xml"])
+                and ("xml_in" not in check or formats == ["xml"]),
                 f"{ref} 格式范围错误",
             )
             key = digest(json_text([item, src]))[:12]
@@ -505,7 +506,8 @@ def guidance(pack, key, case):
                 manual.append([r[k] for k in columns])
             continue
         if kind == "forbid":
-            hints = ["禁用 " + op["term"]] if op["term"] in context else []
+            where = "仅在 " + "、".join(op["xml_in"]) + " 文字块中" if "xml_in" in op else ""
+            hints = [where + "禁用 " + op["term"]] if op["term"] in context else []
         elif kind == "unit_space":
             space = "一个半角空格" if op.get("space", True) else "不留空格"
             hints = [

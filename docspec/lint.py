@@ -13,9 +13,9 @@ _OPTIONS = {
     "caption_end": {"marks"},
     "ascii_punct": {"marks"},
     "unit_space": {"space", "units"},
-    "forbid": {"term"},
+    "forbid": {"term", "xml_in"},
     "xml_attr": {"tag", "attr"},
-    "manual": {"when", "probe"},
+    "manual": {"when", "probe", "xml_in"},
 }
 
 
@@ -41,6 +41,23 @@ def validate_check(check: dict) -> None:
         if check.get("when", "always") != "always":
             raise ValueError("局部检查不能附加全文 when 过滤条件")
         probes.validate(check["probe"])
+    if "xml_in" in check:
+        tags = check["xml_in"]
+        if kind == "manual" and check.get("probe", {}).get("kind") in (None, "heading_end"):
+            raise ValueError("xml_in 仅用于正文局部提醒或字面禁词")
+        if not (
+            isinstance(tags, list)
+            and 1 <= len(tags) <= 32
+            and all(
+                isinstance(tag, str)
+                and re.fullmatch(r"[^\W\d][\w.\-]{0,79}", tag)
+                and tag not in _INLINE_TAGS
+                and tag not in _LITERAL_TAGS
+                for tag in tags
+            )
+            and len(set(tags)) == len(tags)
+        ):
+            raise ValueError("xml_in 需要 1 至 32 个不重复的 XML 文字块局部名称")
     if kind in {"caption_end", "ascii_punct"}:
         marks = check.get("marks", ",")
         if not _word(marks) or (kind == "ascii_punct" and set(marks) - set(string.punctuation)):
@@ -220,7 +237,7 @@ class _Scan:
         )
         self.findings.append((item, last[1] if last[0] == line else None))
 
-    def prose(self, chunks, caption, heading=False, *, md_heading="", advisory_only=False):
+    def prose(self, chunks, caption, heading=False, *, md_heading="", advisory_only=False, block=None):
         if not chunks or not (self.patterns or self.advisory):
             return
         plain = _LINK.sub(_hide, "".join(t for t, _, _ in chunks)).rstrip()
@@ -246,6 +263,8 @@ class _Scan:
                 headline = label[:-1].rstrip("*_")
         measured = probes.unstyle(plain) if self.markdown and self.advisory else plain
         for rule, probe in self.advisory:
+            if "xml_in" in rule["check"] and block not in rule["check"]["xml_in"]:
+                continue
             visible = headline if probe["kind"] == "heading_end" else plain
             if probe["kind"] in ("unit_gap", "quantity_group"):
                 visible = measured
@@ -272,6 +291,8 @@ class _Scan:
             return
         for rule, pattern in self.patterns:
             check = rule["check"]
+            if "xml_in" in check and block not in check["xml_in"]:
+                continue
             kind = check["kind"]
             if kind == "caption_end" and not caption:
                 continue
@@ -301,7 +322,7 @@ def _xml(source, scan):
         return parser.CurrentLineNumber, parser.CurrentColumnNumber + 1
 
     def emit():
-        scan.prose(chunks, bool(caption), bool(heading))
+        scan.prose(chunks, bool(caption), bool(heading), block=path[-1] if path else None)
         chunks.clear()
 
     def start(name, attributes):
@@ -336,13 +357,14 @@ def _xml(source, scan):
     def end(_name):
         nonlocal caption, heading, protected
         depth = len(path)
-        tag = path.pop()
+        tag = path[-1]
         if protected:
             if depth == protected:
                 protected = 0
         elif depth in (caption, heading) or (not (caption or heading) and tag not in _INLINE_TAGS):
             emit()
             caption = heading = 0
+        path.pop()
 
     def content(text):
         if not protected and text:

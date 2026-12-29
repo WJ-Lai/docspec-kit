@@ -62,7 +62,7 @@ DESIGN = """完成一次技术资料设计，在副本中拟稿。改动必须�
 没有问题和待决事项时使用空数组。"""
 
 
-def extract_prompt(kind, file, first, text, keys, version=3):
+def extract_prompt(kind, file, first, text, keys, version=4):
     data = {"source": file, "first_line": first, "template_keys": keys}
     standard = STANDARD if version == 1 else STANDARD + "\n\n" + ADVISORY
     if version >= 3:
@@ -75,6 +75,12 @@ def extract_prompt(kind, file, first, text, keys, version=3):
             "\n通用标点约定默认不启用局部自动提醒。存在语境例外时，保留清晰的 manual 规则，不加 ascii_punct 探针。"
             "只有确实适用于选定全部正文且无语义例外时，才按原文配置完整的机械检查。"
         )
+    if version >= 4:
+        standard += """
+针对仅限 XML 的文字块规则，原文明确列出 p、entry 等适用元素时，在 check 内用 xml_in 限定局部名并在规则顶层填 "formats":["xml"]。只支持以下两类。
+1. manual 下的普通文字 probe（不含 heading_end），例如 {"kind":"manual","xml_in":["p","entry"],"probe":{"kind":"time_colon"}}。保留人工判断，示例必须写在对应元素内。
+2. 指定文字块中无条件逐字禁用某词，可用 {"kind":"forbid","term":"禁词","xml_in":["p","title"]}。
+仅检查块内直接文字和常见内联强调。code 等代码、界面控件、属性、网址保持豁免。不要写路径、内联元素或表达式。其它情况沿用原有方式。无法准确限定时保留 manual，并在 notes 写明局限。"""
     # Keep original text intact for quote verification, even across apparent markup.
     return "\n\n".join(
         [
