@@ -67,7 +67,12 @@ class Signals(unittest.TestCase):
             "<p>默认值：6GB</p>",
         ]:
             with self.subTest(s=s):
-                self.assertEqual(matches(s, UNIT, NUMBER, fmt="xml" if s.startswith("<") else "md"), [])
+                hits = lint.lint(s, [UNIT, NUMBER], "xml" if s.startswith("<") else "md")
+                self.assertEqual(len(hits), 1)
+                self.assertTrue(hits[0]["verify_value"])
+                self.assertEqual(hits[0]["severity"], "warning")
+                self.assertIn("配置原值", hits[0]["suggestion"])
+                self.assertNotIn("8 MB", hits[0]["suggestion"])
         for s in [
             "每台实例的默认值是 6GB。",
             "- 默认值为 6GB，建议按需调整。",
@@ -77,7 +82,37 @@ class Signals(unittest.TestCase):
         ]:
             with self.subTest(s=s):
                 self.assertEqual(matches(s, UNIT), ["6GB"])
+                self.assertFalse(lint.lint(s, [UNIT])[0].get("verify_value"))
         self.assertEqual(matches("默认值：5GB", dict(RULE, id="hard")), ["5GB"])
+        self.assertEqual(matches("默认值：`5GB`", UNIT), [])
+
+    def test_markup_is_not_a_chinese_punctuation_defect(self):
+        rule = advice(dict(kind="ascii_punct", marks=",;:!?."))
+        s = "单击![示意图](img.png)后继续,确认。\\n若选中&amp;符号，则保留&#62;原文和&#x3e;示例。".replace(
+            "\\n", "\n"
+        )
+        self.assertEqual(matches(s, rule), [","])
+        self.assertEqual(
+            matches("重复...内容。普通冒号: 核对!保留? 续写;下一步。", rule), [":", "!", "?", ";"]
+        )
+        self.assertEqual(matches("普通正文! 明确结束.", rule), ["!", "."])
+        self.assertEqual(matches("计算 A&B;不属于真实转义。", rule), [";"])
+        self.assertEqual(matches("<p>标记![说明]。</p>", rule, fmt="xml"), ["!"])
+        hard = dict(RULE, id="hard", check={"kind": "ascii_punct", "marks": "!"})
+        self.assertEqual(matches("单击![示意图](img.png)。", hard, rule), ["!"])
+
+    def test_escaped_end_of_range_vs_real_paths(self):
+        self.assertEqual(matches(r"范围是\[0, 3GB\]，常规 5MB\~8MB。", UNIT), ["3GB", "5MB", "8MB"])
+        self.assertEqual(matches(r"文件 3GB\folder 和 D:\5MB\back。", UNIT), [])
+        self.assertEqual(matches("<p>例如 8GB\\~记录。</p>", UNIT, fmt="xml"), [])
+
+    def test_aligned_nested_prose_is_advisory_only(self):
+        s = "2.  设置\\n    -   配额说明\\n\\n        容量为 8GB。\\n\\n            示例为 9GB。".replace(
+            "\\n", "\n"
+        )
+        self.assertEqual(matches(s, UNIT), ["8GB"])
+        self.assertEqual(matches(s, dict(RULE, id="hard")), [])
+        self.assertEqual(matches("- 示例\\n\\n    使用 6GB。".replace("\\n", "\n"), UNIT), [])
 
     def test_emphasis_and_quantities_do_not_exempt_identifiers(self):
         s = "本月处理 **52506** 条，低峰消耗 __25MB__，工单 **31752**，端口 **64430**。"
