@@ -13,10 +13,10 @@ description: 以原文模式使用全部正式规范和一篇对应范文，在�
 2. 如仅在原文第 9 行结束的两列表格追加一行，生成下面的任务。按实际情况改成 `--allow-lines 5,8-9` 仅替换指定行，或 `--insert-after 9` 仅插入。只改 XML 文字可用 `--keep-xml-structure`。没有行号授权时不猜测行号。输入过长应拆分任务，不可删除例外。
 
 ```sh
-python3 docspec.py design WORK/quick --template 模板键 --original CASE/original.md --facts CASE/facts.md --task "新增参数行，保留原表列数" --table-row-after 9 --out CASE/task.txt
+python3 docspec.py design WORK/quick --template 模板键 --original CASE/original.md --facts CASE/facts.md --task "新增参数行，保留原表列数" --table-row-after 9 --edits-only --out CASE/task.txt
 ```
 
-3. 按任务中的规范和依据，输出所要求的 JSON 到 CASE/answer.json。只修有明确依据的问题。不要因偏好性建议改写合规拟稿。范文与现状不同，在 design 中一次说明照范文会有哪些改动。缺失事实、规范冲突或需扩大授权时写 pending，不自行补全。保留所有未改内容。可以没有风险建议。提示中禁止工具仅针对生成答复步骤。
+3. 按任务中的规范和依据，输出所要求的 JSON 到 CASE/answer.json。`--edits-only` 只用于有明确行号边界的存量稿。返回 edits 数组，每项填写原稿行号 line 和不含换行的整行 text。保留缩进。新建章节或未指定行限制时去掉此选项，给出 candidate 全文。只修有明确依据的问题。不要因偏好性建议改写合规拟稿。范文与现状不同，在 design 中一次说明照范文会有哪些改动。缺失事实、规范冲突或需扩大授权时写 pending，不自行补全。可以没有风险建议。提示中禁止工具仅针对生成答复步骤。
 4. 用下面命令核对副本。XML 时将扩展名改为 xml，同时给 unpack 增加 `--format xml`。有 incomplete.txt 时先解决待决事项，在新目录重做，禁止改名绕过。
 
 ```sh

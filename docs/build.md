@@ -24,6 +24,8 @@ python3 docspec.py dsh-extract ../work --confirm-route
 
 运行器通过标准输入把任务交给 `dsh headless --permission-mode read-only --approval-policy never -`。每次使用独立临时工作目录。默认单次 600 秒，可用 `--timeout` 调整。发生错误会停止，已存在且可解析的 JSON 保留，修复后可续跑。**dsh 继承当前用户配置，可能在 DSH_HOME 保留会话和索引。** 临时目录和只读参数无法阻止外联、插件访问或服务端留存。`--confirm-route` 只表示操作者已核实授权，工具不验证真实路由。不要在参数或规范中填写密钥。
 
+可先核对 `dsh --version` 和 `dsh headless --help`。在测试到的 0.3.0-rc.2 上这与 [官方 headless 用法](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md) 的 `dsh --profile headless --help` 输出一致。其他实现或版本可能不同。需要当前内部配置支持 `read-only` 权限预设。失败时不要放宽权限，使用第一种方式即可。
+
 ## 检查提案
 
 ```sh
@@ -36,7 +38,18 @@ python3 docspec.py inspect ../work --html ../work/proposal.html
 - 规则只适用于部分手册时，填写对应模板键。仅 XML 生效的人工条款限定 `formats`。按条件提出的建议不能升级成对全文强制检查。
 - 无关手册的建议、产品事实、示例值不能进入通用规则。若一份范文分成多段，核对合并后的栏目顺序，去掉重复建议和冗余示例。
 - 原文冲突或含例外时，对照原文决定适用范围，不能用猜测解决。无法表达的条件交给人工。重叠的单位空格冲突会被程序拒绝。其他冲突需人检查。
-- 对每条程序规则准备一个合规样例、一个违规样例和一个例外反例。核准并构建后再用 `check` 对副本抽验。若发现误报，修正提案后换版复测，保留单次反馈证据。
+- 对每条程序规则准备合规样例、违规样例和例外反例。如果只能可靠地定位一部分问题，请在 `manual` 下用 `probe`，保留人工义务。带局部提醒的规则要在 `examples` 中为每种适用格式提供可运行的最小正误对。
+- 一般标点条款容易误报。新提炼任务默认不会自动采用模型提出的 `manual.probe.kind=ascii_punct`。原始答复仍保留，核对页显示降级说明。这不改变明确核准的 `check.kind=ascii_punct` 机械规则。只在复查范围后才把该项及其独立示例恢复到提案。
+
+## 核准前先试跑
+
+从不同材料另写正误对和应保持原样的合规稿，放在 `../case/tests.json`，格式见 [试跑说明](trial.md)。提炼模型不看这些题。也可先用已有的部件试扫一份拟稿。
+
+```sh
+python3 docspec.py trial ../work --cases ../case/tests.json --out ../case/trial-01
+```
+
+先看 `trial.html` 中错位置、合规稿受干扰、未覆盖和需要核实原值的项。没有独立标注时只报告观察，不给出准确率。按业务需要把经常误报的检查改为纯人工，缺少适用依据时保留疑问，重跑后交人核准。
 
 collect 失败时先修复对应分段的答复，再重新执行。成功后直接在 `proposal.json` 的 `items` 下按分段 ID 修订。再次 inspect 需改用新的 HTML 文件名。原始规范、范文或提炼提示有变时应在新的工作区重新生成，不能只修改摘要。工具不会覆盖已存在的提案或写作包。
 
@@ -69,4 +82,4 @@ python3 docspec.py list ../work
 
 完整保留 `../work/pack/docspec-writing/` 即可搬到另一个获准的环境。独立包包含核准的条文短引、范文摘要、来源定位和支持脚本。原始规范不随包整份复制。独立包不会联网查询原始规范是否更新，换版时请主动替换旧包。只用构建器时可继续传入原工作区进行来源复验。
 
-日常写作见 [review.md](review.md)。已有任务提示时，如确认路由，可运行 `python3 docspec.py dsh-run ../case/task.txt ../case/answer.json --confirm-route`，核对原始答复后再执行 unpack。程序的退出码 0 表示命令执行完成，check 的 1 表示发现新增错误，2 表示输入、审批或调用失败。有待决事项时 unpack 会成功生成讨论稿，不能把它送审。
+日常写作见 [review.md](review.md)。已有任务提示时，如确认路由，可运行 `python3 docspec.py dsh-run ../case/task.txt ../case/answer.json --confirm-route`，核对原始答复后再执行 unpack。程序的退出码 0 表示命令执行完成。1 表示 check 发现新增错误，或 trial 的独立样例有待复核。2 表示输入、审批或调用失败。有待决事项时 unpack 会成功生成讨论稿，不能把它送审。
