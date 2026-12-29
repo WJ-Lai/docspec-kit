@@ -8,7 +8,7 @@
 
 ## 不用公司资料，先看效果
 
-**一次生成全部四份练习**，只需在软件目录运行一条命令，打开 `../docspec-tour/index.html`。页面从重放记录计算各项结果，正文保持待审状态。
+**一次生成全部五份练习**，只需在软件目录运行一条命令，打开 `../docspec-tour/index.html`。页面从重放记录计算各项结果，正文保持待审状态。
 
 ```sh
 python3 examples/tour.py ../docspec-tour
@@ -22,15 +22,16 @@ python3 docspec.py preview ../try-docspec
 
 打开 `../try-docspec/index.html`。原表两列，参考范文三列，本次只加一行。查看按来源列出的提案、故意漏掉 TB 的检查，再试着批准新行、拒绝末尾顺手改写的句子。整个演示不调用模型。页面底部有导出副本的命令。
 
-偏重 XML 时还可运行下面三条命令。分别打开输出目录里的 `index.html`。
+偏重 XML 时还可运行下面四条命令。分别打开输出目录里的 `index.html`。
 
 ```sh
 python3 examples/xml/replay.py ../try-xml
 python3 examples/xml/compare.py ../try-checks
 python3 examples/xml/edits.py ../try-edits
+python3 examples/xml/audit.py ../try-audit
 ```
 
-第一条重放增行和新建最佳实践。第二条用三套配置逐题检查正误例和合规稿。第三条比较让模型返回全文或只返回变化行，能打开同一份原稿的两份评审页。全部使用虚构材料和留存答复。详见 [XML 演练与复验](examples/xml/README.md)。
+第一条重放增行和新建最佳实践。第二条用三套配置逐题检查正误例和合规稿。第三条比较让模型返回全文或只返回变化行。第四条重放 18 份混合稿的三组审阅答复，并在 40 份结构题上验证新增的局部提醒。全部使用虚构材料和留存答复。详见 [XML 演练与复验](examples/xml/README.md)。
 
 ## 到内网后
 

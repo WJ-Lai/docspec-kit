@@ -1,4 +1,4 @@
-"""Build a local walkthrough from the four fixed, fictional exercises."""
+"""Build a local walkthrough from the five fixed, fictional exercises."""
 
 import argparse
 import contextlib
@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE.parent), str(HERE / "xml")]
 
+import audit  # noqa: E402
 import compare  # noqa: E402
 import edits  # noqa: E402
 import replay  # noqa: E402
@@ -60,6 +61,7 @@ def tour(path):
         ("xml", replay.replay),
         ("accuracy", compare.main),
         ("edits", edits.replay),
+        ("audit", audit.run),
     ):
         print(f"正在生成 {folder}", flush=True)
         with contextlib.redirect_stdout(io.StringIO()):
@@ -70,7 +72,7 @@ def tour(path):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="一次生成四份虚构离线练习")
+    parser = argparse.ArgumentParser(description="一次生成五份虚构离线练习")
     parser.add_argument("destination", type=Path, help="软件目录之外的新路径")
     try:
         tour(parser.parse_args().destination.absolute())

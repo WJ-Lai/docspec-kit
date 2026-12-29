@@ -15,6 +15,7 @@ h2{font-size:22px;line-height:1.5;margin:12px 0 3px}
 p{margin:.45em 0 .95em}aside p{max-width:39em;color:#dfede9}small{font-weight:600;font-size:14px;color:#386661}aside small{color:#b5e6d8}
 section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
 article{display:flex;flex-direction:column;padding:clamp(18px,3vw,27px);background:#fff;border-radius:16px;border:1px solid #dbe0da}
+article:last-child{grid-column:1/-1;background:#e9f2ec;border-color:#c6dbd1}
 article p{color:#405557;flex:1}strong{color:#90461a;white-space:nowrap;font-variant-numeric:tabular-nums}
 a{display:inline-block;color:#0e5d55;font-weight:700;text-underline-offset:5px}
 a:focus-visible{outline:3px solid #dc9034;outline-offset:4px}
@@ -45,6 +46,10 @@ footer{align-items:flex-start;border-top:1px solid #cdd5cf;margin:24px 0}footer 
 <h2>只回传变化的行</h2>
 <p>四题两组共 <strong>$exact</strong> 份与参照稿逐字一致。只回变化行时答复字符少 <strong>$output</strong>，输入变长，合计少 <strong>$total</strong>。没有测费用和用时。</p>
 <div><a href="edits/index.html">核对八份评审稿</a></div></article>
+<article><div class="line"><small>盲审与复验</small><span>05</span></div>
+<h2>三组 AI 都答对时，程序还有什么用</h2>
+<p>先看三组独立复核为什么打平，再对照同一份提案补上七条结构提醒前后，各自发现了哪些问题。点开任意一份，就能查原稿、拟稿、预标和每个判断的位置。</p>
+<div><a href="audit/index.html">逐份查看 58 份审阅稿</a></div></article>
 </section>
 <footer><b>练习边界</b><p>页面使用留存答复和本地检查结果。没有调用模型或连接 IDP，不会自动合入。这里没有企业规范、实际退回率或模型写作优势的证明。实际使用请另建工作区。</p></footer>
 </main></body></html>
