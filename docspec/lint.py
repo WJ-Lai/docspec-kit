@@ -179,7 +179,8 @@ def _pattern(check):
 
 
 class _Scan:
-    def __init__(self, rules):
+    def __init__(self, rules, markdown=False):
+        self.markdown = markdown
         self.patterns = []
         self.advisory = []
         self.captions = {}
@@ -234,8 +235,11 @@ class _Scan:
                 )
             ):
                 headline = label[:-1].rstrip("*_")
+        measured = probes.unstyle(plain) if self.markdown and self.advisory else plain
         for rule, probe in self.advisory:
             visible = headline if probe["kind"] == "heading_end" else plain
+            if probe["kind"] in ("unit_gap", "quantity_group"):
+                visible = measured
             for start, end, suggestion in probes.hits(visible, probe, heading, _pattern):
                 sample = plain[max(0, start - 20) : end + 20].strip()
                 self.add(
@@ -373,7 +377,7 @@ def for_format(rules, fmt):
 
 
 def _inspect(source, rules, fmt):
-    scan = _Scan(for_format(rules, fmt))
+    scan = _Scan(for_format(rules, fmt), markdown=fmt == "md")
     if fmt == "xml":
         _xml(source, scan)
     elif fmt == "md":

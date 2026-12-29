@@ -58,8 +58,37 @@ _NOT_AMOUNT = re.compile(
 _AMOUNT = re.compile(
     r"(?:最大值|最小值|默认值|初始值|取值|数值|上限|下限|限额|个数|数量|行数|条数|记录数|"
     r"总数|大小|容量|次数|并发数|连接数|阈值|限制|总计|合计|最多|至少|共计|达到|超过)"
-    r"\s*(?:为|是|约|等于|不超过|设为|设置为)?\s*[:：]?\s*$"
+    r"\s*(?:若|如果|应|需)?\s*(?:为|是|约|(?:不)?(?:高于|低于|大于|小于|超过|等于|少于|多于)|"
+    r"至少为|至多为|设为|设置为)?\s*[:：]?\s*$"
 )
+_DEFAULT = re.compile(r"^\s*(?:(?:[+*>|-]|[0-9]{1,9}[.)])\s*)?(?:默认|缺省|预设)值?\s*[:：|]\s*$")
+_RANGE_START = re.compile(r"[0-9]{1,30}\s*(?:～|~|至|到|—|–)\s*$")
+_RANGE_CONTEXT = re.compile(
+    r"数量|个数|行数|条数|记录数|总数|并发数|容量|批量|大小|次数|连接数|字节数|条目数"
+)
+_RANGE_BLOCK = re.compile(r"编号|标识|单号|端口|版本|号码|地址|时间戳|序号|型号|\b(?:id|port)\b", re.I)
+_MEASUREMENT = re.compile(
+    r"\b[A-Za-z]+\s+(?:latency|time|size|duration|speed|usage|rate)\s*=\s*$", re.I
+)
+_EMPHASIS = re.compile(r"(?<![A-Za-z0-9_*])(\*\*|__)([^*_\n\0]{1,200})\1(?![A-Za-z0-9_*])")
+
+
+def _standalone_default(left, right):
+    return bool(_DEFAULT.fullmatch(left) and right.strip() in ("", "|"))
+
+
+def _quantity_range(left):
+    if not _RANGE_START.search(left):
+        return False
+    phrase = re.split(r"[。！？；，\n]", left)[-1]
+    return bool(_RANGE_CONTEXT.search(phrase) and not _RANGE_BLOCK.search(phrase))
+
+
+def unstyle(text):
+    # Preserve offsets even when the number or the count cue is in bold.
+    return _EMPHASIS.sub(lambda m: "  " + m[2] + "  ", text)
+
+
 _COUNTED = re.compile(
     r"\s*(?:个|次|行|条|列|份|台|组|字节|字符|秒|毫秒|分钟|小时|天|年内|页|项|批|片|"
     r"张|笔|封|元|块|段|人|核|记录|分片|节点|连接|文件|(?:[KMGTP]i?B|ms|Hz)(?![A-Za-z0-9_])|%)"
@@ -97,15 +126,17 @@ def hits(text, op, heading, punctuation):
         for m in _NUMBER.finditer(text):
             if not op["min_digits"] <= len(m[0]) <= 30:
                 continue
-            left = text[max(0, m.start() - 32) : m.start()]
+            left = text[max(0, m.start() - 150) : m.start()]
             right = text[m.end() : m.end() + 24]
+            if _standalone_default(left, right):
+                continue
             if _NOT_AMOUNT.search(left) or re.search(r"[A-Za-z0-9\]]:$", left):
                 continue
             if re.match(r"\s*(?:版|年|号)", right):
                 continue
             if re.match(r"[A-Za-z]", right) and not _COUNTED.match(right):
                 continue
-            if _AMOUNT.search(left) or _COUNTED.match(right):
+            if _AMOUNT.search(left) or _COUNTED.match(right) or _quantity_range(left):
                 yield m.start(), m.end(), _group_digits(m[0])
     elif kind == "unit_gap":
         for m in _measure(tuple(op["units"])).finditer(text):
@@ -113,9 +144,12 @@ def hits(text, op, heading, punctuation):
                 continue
             left = text[max(0, m.start() - 32) : m.start()]
             suffix = text[m.end() : m.end() + 20]
+            if _standalone_default(left, suffix):
+                continue
             if re.match(r"(?:\.[A-Za-z0-9]|\\|/(?!(?:s|min|h)(?![A-Za-z0-9_])))", suffix):
                 continue
-            if not _NOT_AMOUNT.search(left) and not re.search(r"[A-Za-z0-9._-]\s*=\s*$", left):
+            assigned = re.search(r"[A-Za-z0-9._-]\s*=\s*$", left)
+            if not _NOT_AMOUNT.search(left) and (not assigned or _MEASUREMENT.search(left)):
                 yield m.start(), m.end(), f"{m[1]} {m[2]}"
     elif kind == "time_colon":
         for m in _CLOCK.finditer(text):
