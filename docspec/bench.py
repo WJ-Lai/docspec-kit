@@ -139,9 +139,15 @@ def prepare(
     inputs=None,
     setup_a_seconds=None,
     setup_b_seconds=None,
+    baseline="all",
 ):
+    require(baseline in ("all", "selected"), "未知对照材料选项")
     if inputs is None:
-        from .pipeline import experiment_inputs as inputs
+        from functools import partial
+
+        from .pipeline import experiment_inputs
+
+        inputs = partial(experiment_inputs, baseline=baseline)
 
     assert_private(output)
     require(type(repeats) is int and repeats > 0, "--repeats 应为正整数")
@@ -187,6 +193,7 @@ def prepare(
         writer.writerow(COLUMNS)
         writer.writerows((number, "", "", "") for number in runs)
     plan = dict(
+        baseline=baseline,
         seed=seed,
         repeats=repeats,
         setup_seconds=setup,
@@ -390,7 +397,8 @@ def _markdown(result):
             "",
         ]
     )
-    for arm, label in (("A", "全部原始规范及范文"), ("B", "提炼规则及目标模板")):
+    source = "全部原始规范及目标范文" if result.get("baseline") == "selected" else "全部原始规范及范文"
+    for arm, label in (("A", source), ("B", "提炼规则及目标模板")):
         s = result["arms"][arm]
         setup = result["setup_seconds"][arm]
         cost = "未记录" if setup is None else f"{setup:g} 秒"
@@ -424,6 +432,7 @@ def report(output: Path):
     pairs = _pair(output, plan)
     data = {k: plan[k] for k in ("model", "settings", "seed", "repeats", "setup_seconds")}
     data.update(
+        baseline=plan.get("baseline", "all"),
         cases=len(plan["cases"]),
         pairs=pairs,
         demo=plan["model"].upper() == "DEMO",
@@ -448,6 +457,7 @@ def _prepare_command(args):
         args.repeats,
         setup_a_seconds=args.setup_a_seconds,
         setup_b_seconds=args.setup_b_seconds,
+        baseline=args.baseline,
     )
     print(f"已生成 {len(plan['runs'])} 份任务。按 {args.output / 'runs.csv'} 顺序逐一执行。")
 
@@ -470,6 +480,12 @@ def register(subparsers):
         parser.add_argument(name, type=Path)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument(
+        "--baseline",
+        choices=("selected", "all"),
+        default="all",
+        help="A 组使用全部规范搭配对应一篇范文 selected，或所有范文 all（兼容旧实验）",
+    )
     for arm in ("a", "b"):
         parser.add_argument(f"--setup-{arm}-seconds", type=float, help="一次性材料准备耗时（秒）")
     parser.set_defaults(func=_prepare_command)

@@ -130,7 +130,10 @@ def check(args):
         rules,
         fmt,
     )
-    if not lint.for_format(rules, fmt):
+    if any(rule["id"].startswith("RAW-") for rule in rules):
+        result["coverage_warning"] = "原文模式不做自动风格检查。请逐份核对正式规范。"
+        print(result["coverage_warning"], file=sys.stderr)
+    elif not lint.for_format(rules, fmt):
         result["coverage_warning"] = f"所选模板对 {fmt} 没有适用规则。请核对提案，不能据此认定合规。"
         print(result["coverage_warning"], file=sys.stderr)
     if args.out:
@@ -163,6 +166,7 @@ def main(argv=None):
 
         command("demo", "用纯虚构材料生成完整演示", lambda a: demo(a.work))
         command("init", "建立新的私有资料工作区", lambda a: pipe.init(a.work))
+        command("quick", "为早期工作区增加原文模式入口", lambda a: pipe.quick(a.work))
         p = command(
             "prepare", "检查材料并生成分块提炼任务", lambda a: pipe.prepare(a.work, a.chunk_size)
         )
@@ -214,6 +218,11 @@ def main(argv=None):
                 assert_private(target)
                 if hasattr(args, "work"):
                     root = args.work.resolve()
+                    if (root / "mode.json").exists():
+                        require(
+                            not target.resolve().is_relative_to(root), "请将业务输出放在 quick 目录之外"
+                        )
+                        root = root.parent
                     for folder in (root / "pack", root / "input"):
                         require(
                             not target.resolve().is_relative_to(folder.resolve()),

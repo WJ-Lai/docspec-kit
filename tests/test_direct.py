@@ -4,7 +4,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from test_builder import invoke, dump
+
+from test_builder import dump, invoke
 
 
 def load(p):

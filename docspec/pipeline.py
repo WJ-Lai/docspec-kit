@@ -31,7 +31,66 @@ def init(work):
     for name in ("standards", "templates"):
         (work / "input" / name).mkdir(parents=True)
     save(work / ".gitignore", "*\n")
+    quick(work)
     print(f"已创建 {work}，请把规范放入 input/standards，范文放入 input/templates。")
+
+
+_QUICK = {"mode": "originals", "version": 1}
+
+
+def quick(work):
+    work = Path(work)
+    assert_private(work)
+    clean_dir(work)
+    for name in ("standards", "templates"):
+        clean_dir(work / "input" / name)
+    dest = work / "quick"
+    dest.mkdir(mode=0o700)
+    save(dest / "SKILL.md", read(ROOT / "skills/docspec-quick/SKILL.md"))
+    dump(dest / "mode.json", _QUICK)
+    print(f"原文模式入口 {dest / 'SKILL.md'}，依赖本地 input 目录，不做自动风格检查。")
+
+
+def _direct_pack(work):
+    clean_dir(work)
+    require(
+        work.name == "quick"
+        and not (work / "compiled.json").exists()
+        and get_json(work / "mode.json") == _QUICK,
+        "原文模式标记异常，不能代替正式包",
+    )
+    assert_private(work)
+    rows = materials(work.parent)
+    rules = []
+    for item in rows:
+        if item["kind"] == "standard":
+            rules.append(
+                dict(
+                    id="RAW-" + digest(item["file"])[:12],
+                    text="原文模式，按此份规范核对本次改动（未自动检查风格）",
+                    severity="warning",
+                    templates=["*"],
+                    check={"kind": "manual"},
+                    source={"file": item["file"], "line": 1},
+                )
+            )
+    return dict(
+        mode="originals",
+        rules=rules,
+        templates={r["key"]: [] for r in rows if r["kind"] == "template"},
+        source_material=rows,
+    )
+
+
+def _direct_material(rows, key):
+    selected = [r for r in rows if r["kind"] == "template" and r["key"] == key]
+    require(len(selected) == 1, "未知模板，请使用 list 显示的模板键")
+    data = {
+        "使用说明": "原文模式。逐份核对正式规范，未启用自动风格检查。范文只作参考。",
+        "正式规范": [r for r in rows if r["kind"] == "standard"],
+        "参考范文": selected[0],
+    }
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
 def materials(work):
@@ -397,6 +456,8 @@ def build(work, approve):
 
 def load_pack(work):
     work = Path(work)
+    if (work / "mode.json").exists() or (work / "mode.json").is_symlink():
+        return _direct_pack(work)
     portable = (work / "compiled.json").is_file() and (work / "SKILL.md").is_file()
     folder = work if portable else work / "pack" / SKILL
     clean_dir(folder)
@@ -426,6 +487,9 @@ def load_rules(work, template=None):
 def guidance(pack, key, case):
     """Suggest relevant mechanical patterns once. Run the full ruleset locally."""
     from .lint import for_format, triggered
+
+    if pack.get("mode") == "originals":
+        return _direct_material(pack["source_material"], key)
 
     selected = for_format(select(pack, key), case["format"])
     context = "\n".join(case[k] for k in ("task", "facts", "original"))
@@ -478,11 +542,16 @@ def guidance(pack, key, case):
     )
 
 
-def experiment_inputs(work, case):
+def experiment_inputs(work, case, baseline="all"):
     pack = load_pack(work)
+    require(not pack.get("mode"), "对照实验需要正式包工作区。原文组会自动按输入生成。")
+    require(baseline in ("all", "selected"), "未知对照材料选项")
+    rows = materials(work)
     return (
         prompts.task_prompt(case),
-        json_text({"原始规范与范文": materials(work)}),
+        _direct_material(rows, case["template"])
+        if baseline == "selected"
+        else json_text({"原始规范与范文": rows}),
         guidance(pack, case["template"], case),
     )
 
@@ -497,9 +566,14 @@ def design(work, case, output, max_chars=None):
             f"完整输入 {len(payload)} 字符，超出指定长度 {max_chars}。请按任务拆分或调整预算，未截断。",
         )
     save(output, payload)
-    print(
-        f"已生成写作任务 {output}，共 {len(payload)} 字符，人工判断 {len(json.loads(material)['人工判断'])} 条。"
-    )
+    if pack.get("mode") == "originals":
+        print(
+            f"原文模式任务 {output}，共 {len(payload)} 字符。包含 {len(pack['rules'])} 份规范及一篇匹配范文，不做自动风格检查。"
+        )
+    else:
+        print(
+            f"已生成写作任务 {output}，共 {len(payload)} 字符，人工判断 {len(json.loads(material)['人工判断'])} 条。"
+        )
     return digest(json_text(pack))
 
 
