@@ -71,6 +71,25 @@ class XMLReplay(unittest.TestCase):
         self.assertEqual(list(self.out.iterdir()), [mark])
         self.assertEqual(mark.read_bytes(), b"original")
 
+    def test_independent_quality_report_uses_both_denominators(self):
+        script = SCRIPT.with_name("compare.py")
+        self.run_script(0, script)
+        report = load(self.out / "scores.json")
+        self.assertEqual(list(report), ["base", "fresh", "scope"])
+        for arm, result in report.items():
+            trial = load(self.out / arm / "trial/trial.json")
+            self.assertEqual(len(trial["cases"]), 20)
+            self.assertEqual(len(result["negative"]), 28)
+            self.assertEqual(result["passed"], sum(c["pass"] for c in trial["cases"]))
+            alerts = [r["hits"] for r in result["negative"]]
+            self.assertEqual(result["flagged"], sum(bool(v) for v in alerts))
+            self.assertEqual(result["alerts"], sum(map(len, alerts)))
+            self.assertEqual(len(result["by_kind"]), 7)
+            self.assertFalse((self.out / arm / "pack").exists())
+        self.assertEqual(report["scope"]["total"], report["base"]["total"])
+        self.assertFalse(list(self.out.rglob("decisions.json")))
+        self.run_script(2, script)
+
     def test_cannot_repurpose_as_approval_for_unreviewed_input(self):
         root = self.base / "工具"
         path = root / "examples/xml"
