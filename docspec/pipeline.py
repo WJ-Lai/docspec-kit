@@ -440,13 +440,15 @@ def write_skill(dest, pack):
     save(dest / "LICENSE", read(ROOT / "LICENSE"))
     dump(dest / "compiled.json", pack)
     save(dest / "compiled.sha256", digest(json_text(pack)) + "\n")
-    save(dest / "SKILL.md", read(ROOT / "skills" / SKILL / "SKILL.md"))
+    skill_text = read(ROOT / "skills" / SKILL / "SKILL.md")
     lines = ["# 选取模板", "", "使用文件名对应的精确键。不要猜测相近版本。", ""]
     for key, segments in pack["templates"].items():
         lines.append(f"- {key}　{segments[0]['purpose']}")
     save(dest / "references/templates.md", "\n".join(lines) + "\n")
     for ref in ("checks.md", "review.md", "trial.md"):
+        skill_text = skill_text.replace(f"](../../docs/{ref})", f"](references/{ref})")
         save(dest / "references" / ref, read(ROOT / "docs" / ref))
+    save(dest / "SKILL.md", skill_text)
     portable = (
         "__init__",
         "common",

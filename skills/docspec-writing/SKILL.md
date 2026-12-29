@@ -24,7 +24,7 @@ python3 scripts/docspec.py design . --template 模板键 --task "本次任务与
 python3 scripts/docspec.py unpack CASE/answer.json CASE/draft --prompt CASE/task.txt
 ```
 
-6. 查看 [检查规则](references/checks.md)。运行 check 核对新增问题和例外。旧问题单列，不顺手改。原样保留代码值、界面文字、ID、复用、链接、条件、版本引用。局部提醒仅供定位，取值含义待确认时先查事实。保留每版，展示所有拟改文字。交付人审前必须对最终候选稿运行 review。XML 把下列正文扩展名换为 xml。需要独立测试时参见 [试跑说明](references/trial.md)。
+6. 查看 [检查规则](../../docs/checks.md)。运行 check 核对新增问题和例外。旧问题单列，不顺手改。原样保留代码值、界面文字、ID、复用、链接、条件、版本引用。局部提醒仅供定位，取值含义待确认时先查事实。保留每版，展示所有拟改文字。交付人审前必须对最终候选稿运行 review。XML 把下列正文扩展名换为 xml。需要独立测试时参见 [试跑说明](../../docs/trial.md)。
 
 ```sh
 python3 scripts/docspec.py check . CASE/draft/candidate.md --original CASE/original.md --template 模板键 --brief --out CASE/check.json
@@ -33,7 +33,7 @@ python3 scripts/docspec.py review . CASE/original.md CASE/draft/candidate.md CAS
 
 ## 在此停下，等人批准
 
-把设计依据、具体候选稿、`review/review.html` 和未验证事项一起给作者。每处展示准确的前后文字和位置。请人逐项决定，助手不得填写审批单。完成后按 [审批步骤](references/review.md) 导出。保留拒绝项的原文，禁止重新生成。
+把设计依据、具体候选稿、`review/review.html` 和未验证事项一起给作者。每处展示准确的前后文字和位置。请人逐项决定，助手不得填写审批单。完成后按 [审批步骤](../../docs/review.md) 导出。保留拒绝项的原文，禁止重新生成。
 
 ```sh
 python3 scripts/docspec.py apply . CASE/original.md CASE/review CASE/approved.md --template 模板键 --decisions CASE/decisions.approved.json
