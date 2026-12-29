@@ -73,7 +73,7 @@ class BoundedReview(unittest.TestCase):
         for row,ok in [("| B | B1 |",True),("| B | 文本\\|值 |",True),
                        ("| B | B1 | 缺省 |",False),("B",False),
                        ("| B | B1 |\n| D | D1 |",False),("| --- | --- |",False)]:
-            after=before.replace("| C",row+"\n| C")
+            after=before.replace("| C | C1 |", row+"\n| C | C1 |")
             with self.subTest(row=row):
                 self.plan(before,after,table_row_after=5)
                 if ok:self.assertEqual(self.export("approve"),after)

@@ -11,7 +11,8 @@ from html import escape
 from pathlib import Path
 from xml.etree import ElementTree
 
-from .common import clean_dir, digest, get_json, json_text, read, save
+from . import bounds
+from .common import clean_dir, digest, get_json, json_text, read, require, save
 from .lint import compare
 from .provenance import verify_draft
 
@@ -75,9 +76,13 @@ def _instruction(rule):
     return "\n".join(lines)
 
 
-def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draft):
+def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draft, guard=None):
     source = _validate(original, fmt) if original else None
     target = _validate(candidate, fmt)
+    if draft and draft.get("guard"):
+        require(guard is None or draft["guard"] == guard, "不能覆盖已关联的设计范围")
+        guard = draft["guard"]
+    bounds.validate(guard, original, fmt)
     issues = compare(original, candidate, rules, fmt)
     by_id = {r["id"]: r for r in rules}
     checks = [_instruction(by_id[key]) for key in issues["manual"]]
@@ -98,6 +103,14 @@ def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draf
         issues=issues,
         manual=checks,
     )
+    if guard:
+        plan["guard"] = guard
+        for change in plan["changes"]:
+            reason = bounds.check_hunk(guard,original,fmt,change)
+            if reason:
+                change["outside"] = reason
+        if guard.get("keep_xml_structure") and bounds.signature(original) != bounds.signature(candidate):
+            checks.append("候选稿中存在 XML 标记变化。请拒绝相关改动，导出前将重新比较所选结果。")
     plan["review_id"] = digest(json_text(plan))
     md, html = _present(plan)
     patch = difflib.unified_diff(left, right, "original", "candidate")
@@ -129,11 +142,12 @@ def review(
     candidate_path: Path | None = None,
     template: str | None = None,
     pack_sha: str | None = None,
+    guard: dict | None = None,
 ) -> dict:
     """Create a new offline review folder. Do not modify either input."""
     path = os.path.relpath(candidate_path, output) if candidate_path else None
     draft = verify_draft(candidate_path, candidate, original, fmt, template, pack_sha)
-    plan, files = _bundle(original, candidate, rules, fmt, path, template, pack_sha, draft)
+    plan, files = _bundle(original, candidate, rules, fmt, path, template, pack_sha, draft,guard)
     output.mkdir(parents=True, exist_ok=False)
     files["decisions.json"] = json_text(_blank(plan))
     for name, text in files.items():
@@ -174,7 +188,8 @@ def apply(
     draft = manifest.get("draft")
     if draft is not None and not isinstance(draft, dict):
         raise ValueError("评审目录中的稿件记录无效")
-    plan, frozen = _bundle(original, snapshot, rules, fmt, path, template, pack_sha, draft)
+    plan, frozen = _bundle(original, snapshot, rules, fmt, path, template, pack_sha, draft,
+                           manifest.get("guard"))
     for name, text in frozen.items():
         if read(review_dir / name) != text:
             raise ValueError(f"{name} 与当前原稿、候选稿或规则不符，请重新评审")
@@ -189,9 +204,13 @@ def apply(
     # Walking backwards keeps original line coordinates valid even for deletions.
     for hunk in reversed(plan["changes"]):
         if hunk["id"] in selected:
+            if hunk.get("outside"):
+                raise ValueError(f"{hunk['id']} 超出授权范围，{hunk['outside']}")
             lines[hunk["start"] : hunk["end"]] = [hunk["after"]]
     result = "".join(lines)
     _validate(result, fmt)
+    if plan.get("guard",{}).get("keep_xml_structure"):
+        require(bounds.signature(result)==bounds.signature(original), "所选改动更改了受保护的 XML 结构")
     final = compare(original, result, rules, fmt)
     problems = [
         f"{item['id']} 第 {item['line']} 行 {item['message']}"
@@ -224,6 +243,7 @@ def _run(args):
             candidate_path=args.candidate,
             template=args.template,
             pack_sha=pack_sha,
+            guard=bounds.from_args(args,original,fmt),
         )
         print(f"请审阅 {len(plan['changes'])} 处改动，打开 {args.output_dir / 'review.html'}")
     else:
@@ -245,6 +265,7 @@ def register(subparsers):
             parser.add_argument(name, type=Path, metavar=name.upper())
         parser.add_argument("--template", metavar="NAME", help="选择模板适用的规则")
         if mode == "review":
+            bounds.options(parser)
             parser.add_argument(
                 "--format", choices=["md", "xml"], help="默认根据原稿和候选稿扩展名识别"
             )
@@ -284,6 +305,10 @@ def _present(plan):
         "在 decisions.json 中逐项填写 approve 或 reject。如有人工核对项，核对完毕后将 manual_checked 设为 true。",
     ]
     html = [f"<h1>{title}</h1><p>{help_text}</p>"]
+    if plan.get("guard"):
+        desc=bounds.describe(plan["guard"])
+        html.append(f"<aside>{escape(desc)}</aside>")
+        md.append(desc)
     if plan["pack_sha256"]:
         version = "写作包版本　" + plan["pack_sha256"][:16]
         if plan["draft"] and plan["draft"].get("linked"):
@@ -303,7 +328,8 @@ def _present(plan):
         md.append(f"## {heading}")
         if found:
             rows = [
-                f"{x['severity']}  {x['id']}  第 {x['line']} 行  {x['message']}\n{x['sample']}"
+                f"{x['severity']}  {x['id']}  第 {x['line']} 行，第 {x['column']} 列  {x['message']}\n{x['sample']}"
+                + ("  局部提醒，建议核对 " + x["suggestion"] if x.get("probe") else "")
                 for x in found
             ]
             report = "\n\n".join(rows)
@@ -319,14 +345,19 @@ def _present(plan):
         cid = item["id"]
         kind = {"replace": "修改", "delete": "删除", "insert": "新增"}[item["kind"]]
         md.append(f"## {kind} {cid}")
+        if item.get("outside"):
+            reason="超出授权范围，请拒绝此项。" + item["outside"]
+            md.append(reason)
+            html.append(f"<aside>{escape(reason)}</aside>")
         html.append(
             f'<section><div class="tools"><h2>{kind} <code>{cid}</code></h2>'
             f'<div role="group" aria-label="{cid}">'
         )
         for value, label in (("pending", "待定"), ("approve", "批准"), ("reject", "拒绝")):
             checked = " checked" if value == "pending" else ""
+            disabled = " disabled" if item.get("outside") and value=="approve" else ""
             html.append(
-                f'<label><input type="radio" name="{cid}" value="{value}"{checked}>{label}</label>'
+                f'<label><input type="radio" name="{cid}" value="{value}"{checked}{disabled}>{label}</label>'
             )
         html.append('</div></div><div class="compare">')
         raw = []

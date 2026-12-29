@@ -89,11 +89,40 @@ class Signals(unittest.TestCase):
         text = (
             "`命令 15GB`，批量 49001 条。<kbd>倒计时 20s</kbd> 正文 7MB。\n"
             "```sh\n记录共 24680 条。2MB\n```\n"
-            "    命令 9GB\n"
+            "    命令 9GB\n\n- 建议\n"
             "      - 分批导入 12500 条，每次 5GB。\n"
             "说明[总计 28000 个](./12345/issue?out=6GB)。"
         )
         self.assertEqual(matches(text, NUMBER, UNIT), ["49001", "7MB", "12500", "5GB", "28000"])
+
+    def test_indented_code_that_looks_like_a_list_is_not_prose(self):
+        self.assertEqual(matches("说明\n\n    - 命令 12450 条，5GB\n", NUMBER, UNIT), [])
+        self.assertEqual(matches("    - 5GB", dict(RULE, id="old")), [])
+
+    def test_ambiguous_historical_pair_never_excuses_new_occurrences(self):
+        old = "这里是旧文，包含 5GB。"
+        out = lint.compare(old, "这里是甲文，包含 5GB。\n这里是乙文，包含 5GB。", [UNIT])
+        self.assertEqual(len(out["new"]), 2)
+        out = lint.compare(old, "这里只是附录\n这里是旧文，包含 5GB。新文本。", [UNIT])
+        self.assertEqual(len(out["historical"]), 1)
+
+    def test_semantic_list_in_legacy_does_not_change_hard_gates(self):
+        self.assertEqual(matches("- a\n      - 6GB", dict(RULE, id="old")), [])
+
+    def test_v1_prompt_reconstruction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = Path(tmp) / "private"
+            invoke("init", w)
+            (w/"input/standards/a.md").write_text(RULE["quote"],encoding="utf8")
+            (w/"input/templates/book.md").write_text(TEMPLATE["quote"],encoding="utf8")
+            manifest, chunks = pipeline.plan(w, 12000, version=1)
+            self.assertNotIn("unit_gap", chunks["part-0001"][0])
+            dump(w/"extract/manifest.json", manifest)
+            (w/"extract/responses").mkdir()
+            (w/"extract/prompts").mkdir()
+            for name, (prompt, _) in chunks.items():
+                (w/"extract/prompts"/(name+".txt")).write_text(prompt, encoding="utf8")
+            self.assertEqual(pipeline.verify(w)[0], manifest)
 
     def test_incremental_probes_retain_manual_duty_and_locations(self):
         old = "旧上限为 5GB，同机 8 GB。"

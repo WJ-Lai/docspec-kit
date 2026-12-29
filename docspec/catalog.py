@@ -67,6 +67,16 @@ def render(pack, destination):
         op = json.dumps(rule["check"], ensure_ascii=False, sort_keys=True)
         detail = f"""<b>{escape(meta)}</b><p>范围　{escape(rule["scope"])}<br>例外　{escape(rule["exceptions"])}</p>
 <code>{escape(rule["id"])}　{escape(op)}</code>"""
+        if "examples" in rule:
+            pairs = "".join(
+                f"<p>{escape(x['format'])} 应提醒</p><blockquote>{escape(x['bad'])}</blockquote>"
+                f"<p>应保留</p><blockquote>{escape(x['good'])}</blockquote>"
+                for x in rule["examples"]
+            )
+            detail += (
+                "<details><summary>局部提醒 · 正反例已通过，仍须人工判断</summary>"
+                + pairs + "</details>"
+            )
         cards.append(_card(rule, kind, keys, rule["text"], detail))
     for name, segments in templates.items():
         for seg in segments:

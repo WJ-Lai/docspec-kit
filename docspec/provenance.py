@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+from . import bounds
 from .common import digest, dump, parse_json, plain, read, require
 from .prompts import task_prompt
 
@@ -26,11 +27,15 @@ def record_task(args, fmt, pack_sha):
     data = read(prompt)
     original, facts = read(args.original), read(args.facts)
     case = dict(task=args.task, original=original, facts=facts, template=args.template, format=fmt)
+    guard = bounds.from_args(args, original, fmt)
+    if guard:
+        case["guard"] = guard
     require(data.startswith(task_prompt(case) + "\n\n"), "生成任务时原稿或事实变化，请重新设计")
     dump(
         task_file(prompt),
         dict(
             schema=1,
+            guard=guard,
             format=fmt,
             template=args.template,
             pack_sha256=pack_sha,
@@ -60,6 +65,9 @@ def validate_prompt(prompt, fmt):
     for key, title in (("original", "原稿"), ("facts", "产品依据")):
         path = _linked(prompt.parent, task.get(key))
         require(task.get(key + "_sha256") == digest(read(path)), f"{title}已变化，请重新设计")
+    if task.get("guard") is not None:
+        original = read(_linked(prompt.parent, task["original"]))
+        bounds.validate(task["guard"], original, fmt)
     return task, digest(raw)
 
 
@@ -117,4 +125,7 @@ def verify_draft(path, candidate, original, fmt, template, pack_sha):
         )
     else:
         require(draft["task_sha256"] is None, "缺少关联的任务提示")
-    return dict(draft_sha256=digest(raw), linked=linked)
+    result = dict(draft_sha256=digest(raw), linked=linked)
+    if linked and task.get("guard"):
+        result["guard"] = task["guard"]
+    return result

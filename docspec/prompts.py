@@ -27,6 +27,20 @@ table 表格或参数表标记，figure 图或图片标记，parameter 参数、
 输出结构 {"rules":[{"quote":"原文","text":"要求","severity":"error","scope":"范围","exceptions":"例外","templates":["*"],"check":{"kind":"manual"}}],"notes":"需核实的事项或空字符串"}
 如果确实没有可提取规则，返回空列表并在 notes 交代原因。不要照抄示例。"""
 
+ADVISORY = """补充可选的局部检查。人工条款的语义仍交给人看，只把有把握的一部分位置提示出来。
+若通用正文条款有下述明确子集，即使无法穷举所有例外，也优先在同一条 manual 下添加 probe。
+仅特定列或特定业务语义适用时不要添加。probe 不能带 when，不能另建重复的机械条款。
+可用的 probe 对象如下，按原规范选用参数。不得使用正则或外部程序。
+{"kind":"quantity_group","min_digits":5} 至少几位的实际数量需要逗号分组。按四位等可选条款确定阈值。
+{"kind":"unit_gap","units":["GB","MB","ms"]} 数字紧贴英文单位，提示缺间隔，不限定几个空格。适用于原文未指定空隙宽度的规则。若规范通指英文单位，可选常见单位子集 KiB MiB GiB TiB KB MB GB TB ms Hz s h，注明范围有限。
+{"kind":"heading_end","marks":"。，、；："} 普通 Markdown 井号标题、XML title 末尾用符，图表题除外。
+{"kind":"time_colon"} 时刻中的全角冒号。
+{"kind":"drop_multiple"} 降低或减少若干倍。
+{"kind":"ascii_punct","marks":",;:"} 汉字紧邻半角标点，必须区分语境时仅作提示。
+每条带 probe 的规则必须在规则顶层另加 examples 数组，覆盖 formats 中每种格式。每例 bad 仅触发本条一次，good 不能触发。示例要是自拟的最短真实句，XML 为无 DTD 的完整小文档，不复制敏感原值。人工核对范围及例外仍要写清楚。
+字段片段示例 "formats":["md"],"check":{"kind":"manual","probe":{"kind":"unit_gap","units":["GB"]}},"examples":[{"format":"md","bad":"大小为 8GB。","good":"大小为 8 GB。"}]
+不带 probe 的规则不要加 examples。多个概括与细则只绑定同一检查一次。"""
+
 TEMPLATE = """此段来自真人写好的范文。描述它的用途、实际出现的章节和可借鉴写法。
 不要把范文中的栏目、参数、示例、技术事实推断为全局强制要求。不要复制原产品名、默认值或资源路径。
 记录可能按场景增删的内容和未确定的模板要求。若没有标题，sections 可空。
@@ -47,13 +61,14 @@ DESIGN = """完成一次技术资料设计，在副本中拟稿。改动必须�
 没有问题和待决事项时使用空数组。"""
 
 
-def extract_prompt(kind, file, first, text, keys):
+def extract_prompt(kind, file, first, text, keys, version=2):
     data = {"source": file, "first_line": first, "template_keys": keys}
+    standard = STANDARD if version == 1 else STANDARD + "\n\n" + ADVISORY
     # Keep original text intact for quote verification, even across apparent markup.
     return "\n\n".join(
         [
             BOUNDARY,
-            STANDARD if kind == "standard" else TEMPLATE,
+            standard if kind == "standard" else TEMPLATE,
             json_text(data),
             "以下为原始材料，直至输入结束。\n" + text,
         ]
@@ -61,5 +76,9 @@ def extract_prompt(kind, file, first, text, keys):
 
 
 def task_prompt(case):
+    from . import bounds
+
     data = {k: case[k] for k in ("task", "template", "format", "facts", "original")}
+    if case.get("guard"):
+        data["改动边界"] = bounds.describe(case["guard"])
     return "\n\n".join((BOUNDARY, DESIGN, "任务及事实依据", json_text(data)))

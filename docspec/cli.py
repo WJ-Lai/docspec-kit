@@ -5,7 +5,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import __version__, driver, lint, review
+from . import __version__, bounds, driver, lint, review
 from . import pipeline as pipe
 from .common import assert_private, digest, dump, get_json, json_text, read, require
 
@@ -68,9 +68,12 @@ def make_task(args):
     )
     from . import provenance
 
+    guard = bounds.from_args(args, case["original"], fmt)
+    if guard:
+        case["guard"] = guard
     sidecar = provenance.task_file(args.out)
     require(not sidecar.exists() and not sidecar.is_symlink(), "任务记录已存在，请使用新提示文件名")
-    pack_sha = pipe.design(args.work, case, args.out)
+    pack_sha = pipe.design(args.work, case, args.out, args.max_chars)
     provenance.record_task(args, fmt, pack_sha)
 
 
@@ -86,6 +89,36 @@ def detect_format(file):
     return "xml" if file.suffix.lower() in (".xml", ".dita", ".ditamap") else "md"
 
 
+def show_rules(args):
+    rules = pipe.load_rules(args.work, args.template)
+    if args.id:
+        rules = [r for r in rules if r["id"] == args.id]
+        require(rules, "未找到适用的规则编号")
+    print(json_text(rules))
+
+
+def brief(report, rules):
+    """Group only new signals. The full artifact always retains all locations."""
+    counts = [len(report[k]) for k in ("new","historical","resolved","manual")]
+    print("新增 {} 处，历史 {} 处，拟解决 {} 处，人工核对 {} 条。".format(*counts))
+    by_id = {r["id"]:r for r in rules}
+    groups = {}
+    for found in report["new"]:
+        groups.setdefault(found["id"], []).append(found)
+    for key, items in groups.items():
+        item = items[0]
+        source = by_id.get(key,{}).get("source")
+        ref = f"　{source['file']} L{source['line']}" if source else ""
+        rank = "局部提醒" if item.get("probe") else item["severity"]
+        print(f"{rank} {key}　{item['message']}　共 {len(items)} 处{ref}")
+        for hit in items[:3]:
+            tip = "　建议 " + hit["suggestion"] if hit.get("suggestion") else ""
+            print(f"  L{hit['line']}:{hit['column']}　{hit['match']}{tip}")
+        if len(items)>3:
+            print(f"  另有 {len(items)-3} 处，详见完整检查结果。")
+    print("未展示旧文片段。交付前请核对完整评审页和人工项。")
+
+
 def check(args):
     rules = pipe.load_rules(args.work, args.template)
     result = lint.compare(
@@ -96,7 +129,9 @@ def check(args):
     )
     if args.out:
         dump(args.out, result)
-    else:
+    if args.brief:
+        brief(result, rules)
+    elif not args.out:
         print(json_text(result))
     return int(any(x["severity"] == "error" for x in result["new"]))
 
@@ -137,13 +172,16 @@ def main(argv=None):
     p = command(
         "rules",
         "列出适用规则的原始出处和例外",
-        lambda a: print(json_text(pipe.load_rules(a.work, a.template))),
+        show_rules,
     )
     p.add_argument("--template")
+    p.add_argument("--id", help="只查看指定适用条款的级别、范围、原文与例外")
     p = command("design", "生成写作任务文件", make_task)
+    bounds.options(p)
     p.add_argument("--original", required=True, type=Path, help="新写时提供空文本文件")
     p.add_argument("--task", required=True)
     p.add_argument("--facts", required=True, type=Path, help="产品变更依据的 UTF-8 文件路径")
+    p.add_argument("--max-chars",type=int,help="完整输入的字符上限，超出时不生成文件")
     p.add_argument("--template", required=True)
     p.add_argument("--format", choices=["xml", "md"])
     p.add_argument("--out", type=Path, required=True)
@@ -159,6 +197,7 @@ def main(argv=None):
     p.add_argument("--format", choices=["md", "xml"])
     p.add_argument("--template")
     p.add_argument("--out", type=Path)
+    p.add_argument("--brief", action="store_true", help="按规则分组显示新增项，--out 仍保存完整结果")
     review.register(sub)
     driver.register(sub, portable)
     args = cli.parse_args(argv)

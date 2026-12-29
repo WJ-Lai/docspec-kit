@@ -7,13 +7,15 @@ from collections import defaultdict
 from difflib import SequenceMatcher
 from xml.parsers import expat
 
+from . import probes
+
 _OPTIONS = {
     "caption_end": {"marks"},
     "ascii_punct": {"marks"},
     "unit_space": {"space", "units"},
     "forbid": {"term"},
     "xml_attr": {"tag", "attr"},
-    "manual": {"when"},
+    "manual": {"when", "probe"},
 }
 
 
@@ -35,6 +37,10 @@ def validate_check(check: dict) -> None:
         "parameter",
     ):
         raise ValueError("manual 的 when 仅支持 always、table、figure、parameter")
+    if kind == "manual" and "probe" in check:
+        if check.get("when", "always") != "always":
+            raise ValueError("局部检查不能附加全文 when 过滤条件")
+        probes.validate(check["probe"])
     if kind in {"caption_end", "ascii_punct"}:
         marks = check.get("marks", ",")
         if not _word(marks) or (kind == "ascii_punct" and set(marks) - set(string.punctuation)):
@@ -78,6 +84,8 @@ _MD_PROTECTED = re.compile(
     re.S | re.I | re.M,
 )
 _FENCED = re.compile(r" {0,3}(?:> ?)*(`{3,}|~{3,})(.*)")
+_HEADING = re.compile(r" {0,3}(?:>[ \t]?)*#{1,6}[ \t]+")
+_LIST = re.compile(r"[ \t]*(?:[+*-]|[0-9]{1,9}[.)])[ \t]+")
 _MD_CAPTION = re.compile(
     r"\s*(?:>\s*)*(?:#{1,6}\s+)?[*_]*(?:图|表|Figure|Table)"
     r"\s*(?:[：:]|[0-9]+(?:[-–.][0-9]+)*(?=[\s:：.、*_]))",
@@ -92,14 +100,25 @@ def _hide(match):
 def _markdown(source, scan):
     fence = ""
     lines = []
-    for row in source.split("\n"):
+    in_list = False
+    nested = set()
+    for n, row in enumerate(source.split("\n"), 1):
         marker = _FENCED.fullmatch(row)
         if fence:
             if marker and marker[1].startswith(fence) and not marker[2].strip():
                 fence = ""
         elif marker and not (marker[1].startswith("`") and "`" in marker[2]):
+            in_list = False
             fence = marker[1]
         elif not row.startswith(("    ", "\t")):
+            if row.strip():
+                in_list = bool(_LIST.match(row))
+            lines.append(row)
+            continue
+        elif in_list and _LIST.match(row) and scan.advisory:
+            # This is a best-effort interpretation. Keep legacy blocking rules
+            # out of ambiguous indentation, which may be a code example.
+            nested.add(n)
             lines.append(row)
             continue
         lines.append("")
@@ -107,9 +126,10 @@ def _markdown(source, scan):
         if not row.strip():
             continue
         caption = bool(_MD_CAPTION.match(row))
-        if caption:
+        heading = bool(_HEADING.match(row)) and not caption
+        if caption or heading:
             row = re.sub(r"[\t ]+#+$", "", row.rstrip()).rstrip("*_")
-        scan.prose([(row, index, 1)], caption)
+        scan.prose([(row, index, 1)], caption, heading, advisory_only=index in nested)
 
 
 def _pattern(check):
@@ -132,6 +152,7 @@ def _pattern(check):
 class _Scan:
     def __init__(self, rules):
         self.patterns = []
+        self.advisory = []
         self.captions = {}
         self.attributes = []
         self.findings = []
@@ -141,6 +162,8 @@ class _Scan:
             validate_check(check)
             if check["kind"] == "xml_attr":
                 self.attributes.append(rule)
+            elif "probe" in check:
+                self.advisory.append((rule, check["probe"]))
             elif check["kind"] != "manual":
                 self.patterns.append((rule, _pattern(check)))
 
@@ -158,8 +181,8 @@ class _Scan:
         )
         self.findings.append((item, last[1] if last[0] == line else None))
 
-    def prose(self, chunks, caption):
-        if not chunks or not self.patterns:
+    def prose(self, chunks, caption, heading=False, *, advisory_only=False):
+        if not chunks or not (self.patterns or self.advisory):
             return
         plain = _LINK.sub(_hide, "".join(t for t, _, _ in chunks)).rstrip()
         boundaries = [0]
@@ -171,6 +194,20 @@ class _Scan:
             _, line, column = chunks[i]
             return line, column + offset - boundaries[i]
 
+        for rule, probe in self.advisory:
+            for start, end, suggestion in probes.hits(plain, probe, heading, _pattern):
+                sample = plain[max(0, start - 20) : end + 20].strip()
+                self.add(
+                    rule, locate(start), locate(end - 1), plain[start:end],
+                    re.sub(_BARRIER + "+", "…", sample),
+                )
+                item = self.findings[-1][0]
+                item.update(severity="warning", probe=probe["kind"], suggestion=suggestion)
+                if probe["kind"] == "heading_end":
+                    self.captions[id(item)] = plain
+
+        if advisory_only:
+            return
         for rule, pattern in self.patterns:
             check = rule["check"]
             kind = check["kind"]
@@ -196,17 +233,17 @@ def _xml(source, scan):
     parser = expat.ParserCreate(namespace_separator="}")
     path = []
     chunks = []
-    caption = protected = 0
+    caption = heading = protected = 0
 
     def at():
         return parser.CurrentLineNumber, parser.CurrentColumnNumber + 1
 
     def emit():
-        scan.prose(chunks, bool(caption))
+        scan.prose(chunks, bool(caption), bool(heading))
         chunks.clear()
 
     def start(name, attributes):
-        nonlocal caption, protected
+        nonlocal caption, heading, protected
         tag = name.split("}")[-1]
         for rule in scan.attributes:
             check = rule["check"]
@@ -224,24 +261,26 @@ def _xml(source, scan):
             if tag in _LITERAL_TAGS:
                 chunks.append((_BARRIER, *at()))
                 protected = len(path) + 1
-            elif not caption and tag not in _INLINE_TAGS:
+            elif not (caption or heading) and tag not in _INLINE_TAGS:
                 emit()
                 if tag in {"caption", "figcaption", "tablecaption"} or (
                     tag == "title" and path and path[-1] in {"fig", "figure", "table"}
                 ):
                     caption = len(path) + 1
+                elif tag == "title":
+                    heading = len(path) + 1
         path.append(tag)
 
     def end(_name):
-        nonlocal caption, protected
+        nonlocal caption, heading, protected
         depth = len(path)
         tag = path.pop()
         if protected:
             if depth == protected:
                 protected = 0
-        elif depth == caption or (not caption and tag not in _INLINE_TAGS):
+        elif depth in (caption, heading) or (not (caption or heading) and tag not in _INLINE_TAGS):
             emit()
-            caption = 0
+            caption = heading = 0
 
     def content(text):
         if not protected and text:
@@ -322,6 +361,34 @@ def _align(old, new, affected):
             yield op, i, j, k, end_new
 
 
+def _pairs(old, new, i, j, k, end):
+    """Do not zip a modified line with a newly inserted preface."""
+    if j-i == end-k:
+        yield from zip(range(i, j), range(k, end))
+        return
+    if not j-i or not end-k or (j-i)*(end-k) > 128:
+        return
+    # For unequal blocks accept only unambiguous mutual best matches.
+    # A conservative unmatched finding remains visible as new.
+    scores = {}
+    for a in range(i,j):
+        for b in range(k,end):
+            if max(len(old[a]),len(new[b])) > 3000:
+                continue
+            matcher = SequenceMatcher(None, old[a], new[b])
+            if matcher.real_quick_ratio() >= 0.6:
+                scores[a,b] = matcher.ratio()
+    last = k - 1
+    for (a,b), score in scores.items():
+        if b <= last or score < 0.6:
+            continue
+        if any((x==a or y==b) and (x,y)!=(a,b) and s >= score - .05
+               for (x,y),s in scores.items()):
+            continue
+        last = b
+        yield a,b
+
+
 def _project(before, after, findings, captions):
     """Project each old occurrence to at most one unchanged source span."""
     by_line = defaultdict(list)
@@ -330,7 +397,7 @@ def _project(before, after, findings, captions):
     old, new = before.split("\n"), after.split("\n")
     mapping = defaultdict(list)
     for opcode, i, j, k, end_new in _align(old, new, by_line):
-        for a, b in zip(range(i, j), range(k, end_new)):
+        for a, b in _pairs(old, new, i, j, k, end_new):
             if a not in by_line:
                 continue
             if opcode == "replace":
