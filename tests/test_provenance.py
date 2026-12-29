@@ -10,6 +10,27 @@ from pathlib import Path
 
 
 class LinkedReview(unittest.TestCase):
+    def test_design_visible_and_inert_in_signed_review(self):
+        data = json.loads(self.answer.read_bytes())
+        data["design"] = (
+            "沿用两列，备选三列。\\n</pre><script>document.body.replaceChildren()</script>".replace(
+                "\\n", "\n"
+            )
+        )
+        data["risks"] = ["需确认跨区是否收费"]
+        self.answer.write_text(json.dumps(data), encoding="utf8")
+        self.unpack()
+        self.review()
+        html = (self.folder / "review.html").read_text(encoding="utf8")
+        self.assertIn("沿用两列，备选三列", html)
+        self.assertIn("需确认跨区是否收费", html)
+        self.assertNotIn("<script>document.body", html)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertIn("设计说明", html)
+        self.approve()
+        (self.folder / "review.html").write_text(html.replace("备选三列", "改用三列"), encoding="utf8")
+        self.apply(code=2)
+
     def invoke(self, *argv, code=0):
         from docspec.cli import main
 

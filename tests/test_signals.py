@@ -55,6 +55,43 @@ def rule_for_build(probe=None, examples=None):
 
 
 class Signals(unittest.TestCase):
+    def test_new_extractions_do_not_silently_activate_partial_punctuation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = Path(tmp) / "w"
+            invoke("init", w)
+            phrase = "中文逗号一般应全角。"
+            (w / "input/standards/x.md").write_text(phrase, encoding="utf8")
+            (w / "input/templates/book.md").write_text(TEMPLATE["quote"], encoding="utf8")
+            invoke("prepare", w)
+            version = json.loads((w / "extract/manifest.json").read_bytes())["version"]
+            self.assertEqual(version, 3)
+            self.assertIn(
+                "默认不启用", (w / "extract/prompts/part-0001.txt").read_text(encoding="utf8")
+            )
+            self.assertNotIn("默认不启用", pipeline.plan(w, 12000, version=2)[1]["part-0001"][0])
+            r = dict(
+                rule_for_build(
+                    {"kind": "ascii_punct", "marks": ","},
+                    [dict(format="md", bad="甲,乙", good="甲，乙")],
+                ),
+                quote=phrase,
+                text=phrase,
+            )
+            original = w / "extract/responses/part-0001.json"
+            dump(original, dict(rules=[r]))
+            dump(w / "extract/responses/part-0002.json", TEMPLATE)
+            self.assertIn("标点", invoke("collect", w))
+            pack = pipeline.inspect(w)
+            self.assertEqual(pack["rules"][0]["check"], {"kind": "manual"})
+            self.assertNotIn("examples", pack["rules"][0])
+            self.assertIn("ascii_punct", str(pack["notes"]))
+            self.assertEqual(json.loads(original.read_bytes())["rules"][0], r)
+            revised = json.loads((w / "proposal.json").read_bytes())
+            revised["items"]["part-0001"]["rules"][0] = r
+            dump(w / "proposal.json", revised)
+            self.assertIn("probe", pipeline.inspect(w)["rules"][0]["check"])
+            self.assertNotEqual(pack["proposal_sha"], pipeline.inspect(w)["proposal_sha"])
+
     def test_config_defaults_have_different_evidence_from_prose(self):
         for s in [
             "+ 默认值: 8MB",
