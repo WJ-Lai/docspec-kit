@@ -16,7 +16,7 @@ description: 使用核准的部门规则和同类范文，对技术文档增量�
 python3 scripts/docspec.py design . --template 模板键 --task "本次任务与边界" --original CASE/original.md --facts CASE/facts.md --out CASE/task.txt
 ```
 
-3. 已授权明确行号时，给上面的 design 加一个限制。`--table-row-after 13` 在原稿第 13 行结束的简单表格行后追加一行。一般插入用 `--insert-after 13`，仅替换指定行用 `--allow-lines 5,8-9`。XML 的纯文字替换可加 `--keep-xml-structure`。已有一个行限制时优先加 `--edits-only`，只交 `edits` 数组，每项写原稿行号 line 和不含换行的完整行 text，由本地重建拟稿。新建全文不用。没有授权位置时不猜行号。
+3. 已授权明确行号时，给上面的 design 加一个限制。`--table-row-after 13` 在原稿第 13 行结束的简单表格行后追加一行。XML 明确要求沿用该行起始缩进时另加 `--keep-row-indent`。一般插入用 `--insert-after 13`，仅替换指定行用 `--allow-lines 5,8-9`。XML 的纯文字替换可加 `--keep-xml-structure`。已有一个行限制时优先加 `--edits-only`，只交 `edits` 数组，每项写原稿行号 line 和不含换行的完整行 text，由本地重建拟稿。新建全文不用。没有授权位置时不猜行号。
 4. 按 `task.txt` 生成严格 JSON，存为 `CASE/answer.json`。提示内的禁止工具要求适用于生成答复的步骤，文件处理由获准的本地工作流完成。正式规范优先于范文，范文不能证明产品事实。存量表新增行保留原列数。在 design 里简述按参考范文会改哪里。缺少依据、存在冲突或需要扩大范围时写入 pending。风险只列有条款或有具体误读后果的问题，允许零建议。无明确问题时保留已合规的措辞。
 5. 拆分答复。XML 给 unpack 加 `--format xml`。保留 `task.txt.task.json` 与所有关联文件。先看 `design.md`。若有 `incomplete.txt`，停在设计阶段，补足依据后在新路径重做。不能改名或复制绕过待决事项。
 

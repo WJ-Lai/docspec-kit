@@ -47,6 +47,7 @@ python3 docspec.py review ../work/quick ../case/original.xml ../case/draft/candi
 ```
 
 - `--table-row-after N` 只允许在指定的完整表格行后追加一行，沿用列数。适用于首尾竖线完整的简单 Markdown 表格，或独占行、同宽、无合并的常见 XML 表格。不会替作者改列名、补图片路径或验证列含义。复杂表格请在完整副本中单独处理，交人和平台检查。
+- `--keep-row-indent` 仅可与 XML 的 `--table-row-after N` 一起用。若该手册要求新增行沿用指定行的缩进，则在 design 或未关联任务的 review 启用。对比两行开标签前的空格与制表符，多行元素也取开标签。不会调整旧行或单元格内部缩进。
 - `--insert-after N` 只插入整行。新增多行时按顺序写多项，`line` 都为同一锚点 N。文首为 0。`--allow-lines 5,8-9` 只允许对相应原稿行做等行替换，每个行号最多一次。三种限制互斥，未确认的行号请勿猜测。
 - `--keep-xml-structure` 对原有 XML 比较元素标记、属性和注释等。保护结构时不能再添加表格行。新增整篇、授权范围不明确或需要重新分行时使用全文模式，人工复核范围。
 - 仅当已有原稿并已明确一个行限制时选用 `--edits-only`。它会保留未改处的字节，要求答复为 `edits` 数组，禁止多写 `candidate`。每项 `text` 包含缩进与全部行内标记，不带换行符或 BOM。无改动返回空数组。未决时 `pending` 写原因且 `edits` 为空。拆分必须用关联的 `--prompt`。全文模式使用 `candidate`。
