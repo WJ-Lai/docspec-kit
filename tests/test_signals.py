@@ -55,6 +55,68 @@ def rule_for_build(probe=None, examples=None):
 
 
 class Signals(unittest.TestCase):
+    def test_config_defaults_have_different_evidence_from_prose(self):
+        for s in [
+            "+ 默认值: 8MB",
+            " - 默认：3ms",
+            "  1. 默认值：**25GB**",
+            "缺省值: 0.5s",
+            "预设值：20000",
+            "默认值：50000",
+            "| 默认值 | 25GB |",
+            "<p>默认值：6GB</p>",
+        ]:
+            with self.subTest(s=s):
+                self.assertEqual(matches(s, UNIT, NUMBER, fmt="xml" if s.startswith("<") else "md"), [])
+        for s in [
+            "每台实例的默认值是 6GB。",
+            "- 默认值为 6GB，建议按需调整。",
+            "- 默认：6GB，不支持并发修改。",
+            "| 每月赠送 | 6GB |",
+            "命令 `DB=5GB` 之外还有 6GB。",
+        ]:
+            with self.subTest(s=s):
+                self.assertEqual(matches(s, UNIT), ["6GB"])
+        self.assertEqual(matches("默认值：5GB", dict(RULE, id="hard")), ["5GB"])
+
+    def test_emphasis_and_quantities_do_not_exempt_identifiers(self):
+        s = "本月处理 **52506** 条，低峰消耗 __25MB__，工单 **31752**，端口 **64430**。"
+        out = lint.lint(s, [NUMBER, UNIT])
+        self.assertEqual([r["match"] for r in out], ["52506", "25MB"])
+        self.assertEqual([r["column"] for r in out], [s.index("52506") + 1, s.index("25MB") + 1])
+        self.assertEqual(
+            matches("项目 ID __10008__，标识符 Job__25MB__，`**50320** 条`。", NUMBER, UNIT), []
+        )
+        self.assertEqual(
+            matches("**上限**为 24061，队列并发数小于 55555。", NUMBER), ["24061", "55555"]
+        )
+
+    def test_comparison_and_ranges_need_count_evidence(self):
+        for s in [
+            "单批大小 | 可用 | 2000～30000",
+            "节点数量在 20 至 30000 之间。",
+            "行数若大于 30000 则中止。",
+            "<p>记录数小于 <b>30000</b> 时可继续。</p>",
+        ]:
+            with self.subTest(s=s):
+                self.assertEqual(
+                    matches(s, NUMBER, fmt="xml" if s.startswith("<") else "md"), ["30000"]
+                )
+        for s in [
+            "端口号大于 48211。",
+            "编号 11200～81019。",
+            "工单号小于 88531。",
+            "数量不足，端口范围为 2000～55000。",
+            "运行次数不足，ID 是 81937。",
+        ]:
+            with self.subTest(s=s):
+                self.assertEqual(matches(s, NUMBER), [])
+
+    def test_summary_measurements_and_assignments(self):
+        self.assertEqual(matches("- Read latency = 4.25ms，估算值仅供参考。", UNIT), ["4.25ms"])
+        self.assertEqual(matches("Set timeout = 4.25ms，latency = 5ms，x.y = 7ms。", UNIT), [])
+        self.assertEqual(matches("`Read latency = 4.25ms`", UNIT), [])
+
     def test_protected_nested_lists_stay_out_of_observations(self):
         for marker in [
             "<!--\n      - 5GB\n  -->",
