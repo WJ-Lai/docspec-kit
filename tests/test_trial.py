@@ -25,6 +25,16 @@ GOOD = dict(
 
 
 class Trial(unittest.TestCase):
+    def test_different_template_cannot_reuse_the_same_control(self):
+        from docspec import trial, pipeline
+
+        pack = pipeline.inspect(self.work)
+        pack["templates"]["other"] = pack["templates"]["guide"]
+        with self.assertRaisesRegex(ValueError, "重复"):
+            trial._controls(pack, [self.control(), self.control(id="2", template="other")], [])
+        with self.assertRaisesRegex(ValueError, "重复"):
+            trial._controls(pack, [self.control(template="other", good=GOOD["good"])], [GOOD])
+
     def control(self, **overrides):
         row = dict(
             id="c",

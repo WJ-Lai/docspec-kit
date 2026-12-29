@@ -11,6 +11,23 @@ from docspec import bounds, review
 
 
 class BoundedReview(unittest.TestCase):
+    def test_approval_cannot_merge_a_protected_blank_line_into_crlf(self):
+        self.plan("a\n\nb\n", "A\rX\nb\n", allow_lines="1")
+        with self.assertRaisesRegex(ValueError, "行"):
+            self.export("approve", "reject")
+        self.assertEqual(self.export("reject", "reject"), "a\n\nb\n")
+
+    def test_partial_xml_must_not_add_a_structure_nobody_reviewed(self):
+        old = "<root>\n<p>A</p>\n固定\nB\n</root>"
+        new = "<root>\nA\n固定\n<p>B</p>\n</root>"
+        self.plan(old, new, "xml", allow_lines="2,4")
+        with self.assertRaisesRegex(ValueError, "结构"):
+            self.export("approve", "reject")
+        with self.assertRaisesRegex(ValueError, "结构"):
+            self.export("reject", "approve")
+        self.assertEqual(self.export("approve", "approve"), new)
+        self.assertEqual(self.export("reject", "reject"), old)
+
     def test_extra_xml_content_explains_the_actual_reason(self):
         original = "<table>\n<row><entry>旧</entry></row>\n</table>"
         more = original.replace("</table>", "<row><entry>新</entry></row>\n<p>其他</p>\n</table>")

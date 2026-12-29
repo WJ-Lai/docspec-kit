@@ -26,6 +26,24 @@ def rule(check=None, **options):
 
 
 class XMLScope(unittest.TestCase):
+    def test_nested_caption_blocks_keep_distinct_scopes_and_one_title_end(self):
+        outer = dict(rule({"kind": "forbid", "term": "旧名"}, xml_in=["caption", "title"]), id="outer")
+        inner = dict(rule({"kind": "forbid", "term": "旧名"}, xml_in=["p"]), id="inner")
+        global_rule = dict(inner, id="global", check={"kind": "forbid", "term": "旧名"})
+        punctuation = dict(inner, id="end", check={"kind": "caption_end", "marks": "。"})
+        for box in ("caption", "title"):
+            xml = f"<fig><{box}>旧名<p>旧<b>名</b> 8GB。</p>备注<code>旧名</code>。</{box}></fig>"
+            items = lint.lint(xml, [outer, inner, global_rule, punctuation, rule()], "xml")
+            self.assertCountEqual(
+                [x["id"] for x in items], ["outer", "inner", "G", "end", "global", "global"]
+            )
+            self.assertEqual(
+                [x["column"] for x in items if x["id"] == "inner"], [xml.index("旧<b>") + 1]
+            )
+            self.assertEqual([x["column"] for x in items if x["id"] == "end"], [xml.rindex("。") + 1])
+        doc = "<caption><p>旧名</p></caption>"
+        self.assertEqual([x["id"] for x in lint.lint(doc, [inner, outer], "xml")], ["inner"])
+
     def test_no_scope_drift_across_namespaces_inline_text_and_mixed_content(self):
         src = """<topic xmlns:d="urn:doc">
 <title>选择 32GB 档位</title>
