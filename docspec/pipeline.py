@@ -83,12 +83,15 @@ def _direct_pack(work):
     )
 
 
+CHECKED_INPUT = "原文起草。逐份核对正式规范，范文只作参考。评审另用核准包检查。规范冲突时列入待决事项。"
+
+
 def _direct_material(rows, key, *, checked=False):
     selected = [r for r in rows if r["kind"] == "template" and r["key"] == key]
     require(len(selected) == 1, "未知模板，请使用 list 显示的模板键")
     data = {
         "使用说明": (
-            "原文起草。逐份核对正式规范，范文只作参考。评审另用核准包检查。规范冲突时列入待决事项。"
+            CHECKED_INPUT
             if checked
             else "原文模式。逐份核对正式规范，未启用自动风格检查。范文只作参考。"
         ),

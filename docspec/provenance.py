@@ -61,6 +61,8 @@ def validate_prompt(prompt, fmt):
     """Check before creating the draft directory and again at each transition."""
     if prompt is None:
         return None, None
+    from . import pipeline
+
     raw = read(task_file(prompt))
     task = parse_json(raw)
     require(
@@ -73,7 +75,6 @@ def validate_prompt(prompt, fmt):
     payload = read(prompt)
     require(task.get("prompt_sha256") == digest(payload), "任务提示已变化，请重新设计")
     if "source_work" in task:
-        from . import pipeline
         from .common import json_text
 
         work = _linked(prompt.parent, task["source_work"])
@@ -83,8 +84,13 @@ def validate_prompt(prompt, fmt):
         require(payload.endswith("\n\n" + source_text), "原文起草材料不符，请重新设计")
     _, marker, body = payload.partition("任务及事实依据\n\n")
     require(marker, "无法识别任务提示")
-    definition, _ = json.JSONDecoder().raw_decode(body)
+    definition, end = json.JSONDecoder().raw_decode(body)
     require(isinstance(definition, dict), "任务依据需为对象")
+    supplied = parse_json(body[end:])
+    require(
+        (supplied.get("使用说明") == pipeline.CHECKED_INPUT) == ("source_work" in task),
+        "原文起草记录缺失或与实际任务不符，请重新设计",
+    )
     require(
         definition.get("template") == task["template"]
         and definition.get("format") == fmt

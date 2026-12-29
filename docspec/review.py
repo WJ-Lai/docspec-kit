@@ -34,7 +34,8 @@ def _validate(text, fmt):
         return [(e.tag, len(e), e.attrib) for e in document.iter()]
 
     fence = ""
-    for line in text.splitlines():
+    for physical in bounds.physical_lines(text):
+        line = physical.rstrip("\r\n")
         match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
         if match:
             marker, tail = match.groups()
@@ -74,6 +75,8 @@ def _instruction(rule):
     ref = rule.get("source")
     if ref:
         lines.append(f"依据　{ref['file']} L{ref['line']}")
+    if rule.get("quote"):
+        lines.append(f"原文短引　{rule['quote']}")
     return "\n".join(lines)
 
 
@@ -112,7 +115,7 @@ def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draf
         checks.insert(0, f"所选模板对 {fmt} 没有适用规则。仅做基础格式检查，请核对规则覆盖范围。")
     if original and source != target:
         checks.append("XML 层级或属性变化。请核对标签、标识符、引用、复用及条件属性是否在允许范围内。")
-    left, right = original.splitlines(keepends=True), candidate.splitlines(keepends=True)
+    left, right = bounds.physical_lines(original), bounds.physical_lines(candidate)
     plan = dict(
         schema=2,
         format=fmt,
@@ -232,7 +235,7 @@ def apply(
     if verify_draft(candidate_path, snapshot, original, fmt, template, pack_sha) != draft:
         raise ValueError("设计稿关联记录已变化，请重新评审")
 
-    lines = original.splitlines(keepends=True)
+    lines = bounds.physical_lines(original)
     # Walking backwards keeps original line coordinates valid even for deletions.
     for hunk in reversed(plan["changes"]):
         if hunk["id"] in selected:
@@ -318,7 +321,7 @@ def _literal(text):
 def _where(offset, excerpt):
     if not excerpt:
         return f"第 {offset} 行之后" if offset else "文首"
-    size = len(excerpt.splitlines())
+    size = len(bounds.physical_lines(excerpt))
     return f"第 {offset + 1} 行" if size == 1 else f"第 {offset + 1} 至 {offset + size} 行"
 
 

@@ -118,4 +118,6 @@ def task_prompt(case):
     if edits_only:
         bounds.validate_assembly(case["original"], case["format"], case.get("guard"))
         data["答复形式"] = "只返回变动行"
+        if case["guard"].get("insert_after") == 0:
+            data["文首插入"] = "line 填 0，text 不带 BOM。"
     return "\n\n".join((BOUNDARY, _EDITS if edits_only else DESIGN, "任务及事实依据", json_text(data)))

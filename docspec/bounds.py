@@ -9,6 +9,11 @@ from .common import require
 _FIELDS = ("allow_lines", "insert_after", "table_row_after", "keep_xml_structure")
 
 
+def physical_lines(text):
+    """Use the same CR, LF and CRLF coordinates as XML and our lint locations."""
+    return [line for line in re.split(r"(?<=\n)|(?<=\r)(?!\n)", text) if line]
+
+
 def options(parser):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--allow-lines", help="只允许等行替换指定原文行，如 2,4-6")
@@ -48,7 +53,7 @@ def make(
     require(len(actions) <= 1, "行级限制只能选择一种")
     if not actions and not keep_xml_structure:
         return None
-    lines = source.splitlines(keepends=True)
+    lines = physical_lines(source)
     require(fmt in ("md", "xml"), "未知格式")
     if allow_lines is not None:
         for a, b in _ranges(allow_lines):
@@ -83,7 +88,7 @@ def validate(guard, source, fmt):
 def validate_assembly(source, fmt, guard):
     validate(guard, source, fmt)
     require(
-        source.strip() and guard and any(k in guard for k in _FIELDS[:3]),
+        source.removeprefix("\ufeff").strip() and guard and any(k in guard for k in _FIELDS[:3]),
         "--edits-only 仅适用于有明确行号边界的存量原稿",
     )
     require(
@@ -102,7 +107,7 @@ def assemble(source, fmt, guard, edits):
 
     validate_assembly(source, fmt, guard)
     require(isinstance(edits, list), "edits 应为数组，未改动时请返回空数组")
-    original = source.splitlines(keepends=True)
+    original = physical_lines(source)
     assembled = original.copy()
     anchor = guard.get("table_row_after", guard.get("insert_after"))
     if "table_row_after" in guard:
@@ -140,7 +145,7 @@ def assemble(source, fmt, guard, edits):
         assembled[anchor:anchor] = inserted
     result = "".join(assembled)
     _validate(result, fmt)
-    require(assembled == result.splitlines(keepends=True), "行边界发生变化，请重新拟稿")
+    require(assembled == physical_lines(result), "行边界发生变化，请重新拟稿")
     for kind, start, end, a, b in bounded_edits(guard, original, assembled) or []:
         reason = check_hunk(
             guard, source, fmt, dict(kind=kind, start=start, end=end, after="".join(assembled[a:b]))
@@ -369,7 +374,7 @@ def check_hunk(guard, original, fmt, edit):
     if not guard:
         return ""
     start, end = edit["start"], edit["end"]
-    inserted = edit["after"].splitlines(keepends=True)
+    inserted = physical_lines(edit["after"])
     if "allow_lines" in guard:
         ranges = list(_ranges(guard["allow_lines"]))
         if (
@@ -384,7 +389,7 @@ def check_hunk(guard, original, fmt, edit):
         if edit["kind"] != "insert" or start != guard[choice]:
             return "插入点或改动类型与指定范围不符"
         if choice == "table_row_after":
-            lines = original.splitlines(keepends=True)
+            lines = physical_lines(original)
             try:
                 if fmt == "md":
                     require(len(inserted) == 1, "须恰好新增一个表格行")
