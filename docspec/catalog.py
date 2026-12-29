@@ -75,7 +75,8 @@ def render(pack, destination):
             )
             detail += (
                 "<details><summary>局部提醒 · 正反例已通过，仍须人工判断</summary>"
-                + pairs + "</details>"
+                + pairs
+                + "</details>"
             )
         cards.append(_card(rule, kind, keys, rule["text"], detail))
     for name, segments in templates.items():

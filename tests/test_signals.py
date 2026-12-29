@@ -1,4 +1,5 @@
 """Counterexamples for advisory checks. The examples are artificial."""
+
 import copy
 import json
 import tempfile
@@ -55,58 +56,72 @@ def rule_for_build(probe=None, examples=None):
 
 class Signals(unittest.TestCase):
     def test_advisory_scope_cannot_obscure_other_hard_checks(self):
-        hard = [dict(RULE,id="unit"),dict(RULE,id="label",check={"kind":"forbid","term":"参数_"})]
-        for text in ["# 参数_", "- 示例\n\n      - <code>\n\n正文 5GB。",
-                     "- 示例\n\n     - <!--\n\n正文 5GB。"]:
+        hard = [
+            dict(RULE, id="unit"),
+            dict(RULE, id="label", check={"kind": "forbid", "term": "参数_"}),
+        ]
+        for text in [
+            "# 参数_",
+            "- 示例\n\n      - <code>\n\n正文 5GB。",
+            "- 示例\n\n     - <!--\n\n正文 5GB。",
+        ]:
             for rules in (hard, hard + [HEADING]):
                 with self.subTest(text=text):
-                    self.assertEqual(len(lint.lint(text,rules)), 1)
+                    self.assertEqual(len(lint.lint(text, rules)), 1)
 
     def test_advisory_anchors_do_not_move_errors_across_sections(self):
         old = "# 主机\n默认容量 5GB。\n# 备机。"
         new = "# 主机\n# 备机。\n默认容量 5GB。"
-        hard = dict(RULE,id="strict")
-        base = lint.compare(old,new,[hard])
-        self.assertEqual(len(base["new"]),1)
-        extended = lint.compare(old,new,[HEADING,hard])
-        for key in ("new","historical","resolved"):
-            self.assertEqual([r for r in extended[key] if r["id"]=="strict"],base[key])
+        hard = dict(RULE, id="strict")
+        base = lint.compare(old, new, [hard])
+        self.assertEqual(len(base["new"]), 1)
+        extended = lint.compare(old, new, [HEADING, hard])
+        for key in ("new", "historical", "resolved"):
+            self.assertEqual([r for r in extended[key] if r["id"] == "strict"], base[key])
 
     def test_historical_pair_cannot_match_a_different_object(self):
         old = "备机不限制\n主机额度 5GB。"
         new = "备机额度 5GB。"
-        self.assertEqual(len(lint.compare(old,new,[UNIT])["new"]),1)
-        for x,y,fmt in [
-            ("| 节点 B | 不限制 |\n| 节点 A | 5GB |","| 节点 B | 5GB |","md"),
-            ('<d>\n<p id="b">不限</p>\n<p id="a">容量 5GB。</p>\n</d>',
-             '<d>\n<p id="b">容量 5GB。</p>\n</d>',"xml")]:
+        self.assertEqual(len(lint.compare(old, new, [UNIT])["new"]), 1)
+        for x, y, fmt in [
+            ("| 节点 B | 不限制 |\n| 节点 A | 5GB |", "| 节点 B | 5GB |", "md"),
+            (
+                '<d>\n<p id="b">不限</p>\n<p id="a">容量 5GB。</p>\n</d>',
+                '<d>\n<p id="b">容量 5GB。</p>\n</d>',
+                "xml",
+            ),
+        ]:
             with self.subTest(fmt=fmt):
-                self.assertEqual(len(lint.compare(x,y,[UNIT],fmt)["new"]),1)
+                self.assertEqual(len(lint.compare(x, y, [UNIT], fmt)["new"]), 1)
 
     def test_ports_files_and_versions_with_quantity_like_context(self):
         value = "访问 10.0.0.1:12345 连接服务。主机 nodeA:12345 连接服务。至少 20241001 版。"
-        self.assertFalse(matches(value,NUMBER))
-        self.assertEqual(matches("上限:12345 条。",NUMBER),["12345"])
-        self.assertFalse(matches("软件包 4GB.zip，路径 5GB/a。",UNIT))
-        self.assertEqual(matches("传输率是 4GB/s。时间为 7ms。",UNIT),["4GB","7ms"])
+        self.assertFalse(matches(value, NUMBER))
+        self.assertEqual(matches("上限:12345 条。", NUMBER), ["12345"])
+        self.assertFalse(matches("软件包 4GB.zip，路径 5GB/a。", UNIT))
+        self.assertEqual(matches("传输率是 4GB/s。时间为 7ms。", UNIT), ["4GB", "7ms"])
 
     def test_conditional_guide_recognizes_caption_markers(self):
-        for trigger,mark in [("table","表题应保持简洁。"),("table","## Table 1. Configuration"),
-                             ("figure","## Figure 1. Architecture")]:
-            rule=dict(RULE,id="x",check={"kind":"manual","when":trigger})
-            self.assertEqual(lint.compare("",mark,[rule])["manual"],["x"])
+        for trigger, mark in [
+            ("table", "表题应保持简洁。"),
+            ("table", "## Table 1. Configuration"),
+            ("figure", "## Figure 1. Architecture"),
+        ]:
+            rule = dict(RULE, id="x", check={"kind": "manual", "when": trigger})
+            self.assertEqual(lint.compare("", mark, [rule])["manual"], ["x"])
 
     def test_markdown_closing_syntax_does_not_apply_to_xml_titles(self):
-        self.assertEqual(matches("<doc><title>警示。 ###</title></doc>",HEADING,fmt="xml"),[])
+        self.assertEqual(matches("<doc><title>警示。 ###</title></doc>", HEADING, fmt="xml"), [])
         self.assertEqual(matches("# 警示。 ###", HEADING), ["。"])
-        self.assertEqual(matches("# 名称" + " " * 600 + "准确。",HEADING), ["。"])
+        self.assertEqual(matches("# 名称" + " " * 600 + "准确。", HEADING), ["。"])
 
     def test_changing_only_the_example_does_not_create_a_second_check(self):
-        rule=rule_for_build({"kind":"time_colon"},
-                            [dict(format="md",bad="当日 12：51",good="当日 12:51")])
-        other=dict(rule,examples=[dict(format="md",bad="当日 08：55",good="当日 08:55")])
-        with self.assertRaisesRegex(ValueError,"重复"):
-            compile_items([rule,other])
+        rule = rule_for_build(
+            {"kind": "time_colon"}, [dict(format="md", bad="当日 12：51", good="当日 12:51")]
+        )
+        other = dict(rule, examples=[dict(format="md", bad="当日 08：55", good="当日 08:55")])
+        with self.assertRaisesRegex(ValueError, "重复"):
+            compile_items([rule, other])
 
     def test_same_line_id_and_actual_count(self):
         text = "达到 87492 条，见 [#77320](https://example.org/issues/77320) 及 #32419。"
@@ -126,7 +141,9 @@ class Signals(unittest.TestCase):
         )
         self.assertFalse(matches(text, NUMBER))
         self.assertEqual(matches("最多 12345 个，同时 20480 行。", NUMBER), ["12345", "20480"])
-        self.assertFalse(matches("上限为 54321 个。", advice(dict(kind="quantity_group", min_digits=6))))
+        self.assertFalse(
+            matches("上限为 54321 个。", advice(dict(kind="quantity_group", min_digits=6)))
+        )
 
     def test_unit_uses_whole_value_never_a_substring(self):
         body = (
@@ -138,6 +155,13 @@ class Signals(unittest.TestCase):
         self.assertEqual([r["suggestion"] for r in rows], ["120 MB", "1.25 GB", "20 ms"])
         self.assertTrue(all(r["line"] == 2 for r in rows))
         self.assertEqual(matches("SSLv3，utf8mb4，HostA4s，⾸次为 10s。", UNIT), ["10s"])
+
+    def test_fixing_grouping_or_gap_does_not_hide_another_defect(self):
+        self.assertCountEqual(matches("系统保留 12345GB容量。", UNIT, NUMBER), ["12345", "12345GB"])
+        self.assertEqual(matches("系统保留 12,345GB容量。", UNIT, NUMBER), ["12,345GB"])
+        self.assertEqual(matches("系统保留 12345 GB容量。", UNIT, NUMBER), ["12345"])
+        self.assertEqual(matches("系统保留 12,345 GB容量。", UNIT, NUMBER), [])
+        self.assertEqual(matches("保存 1,234.50GB，速率 12345GBps", UNIT, NUMBER), ["1,234.50GB"])
 
     def test_protected_text_keeps_nearby_quantities_visible(self):
         text = (
@@ -167,15 +191,15 @@ class Signals(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             w = Path(tmp) / "private"
             invoke("init", w)
-            (w/"input/standards/a.md").write_text(RULE["quote"],encoding="utf8")
-            (w/"input/templates/book.md").write_text(TEMPLATE["quote"],encoding="utf8")
+            (w / "input/standards/a.md").write_text(RULE["quote"], encoding="utf8")
+            (w / "input/templates/book.md").write_text(TEMPLATE["quote"], encoding="utf8")
             manifest, chunks = pipeline.plan(w, 12000, version=1)
             self.assertNotIn("unit_gap", chunks["part-0001"][0])
-            dump(w/"extract/manifest.json", manifest)
-            (w/"extract/responses").mkdir()
-            (w/"extract/prompts").mkdir()
+            dump(w / "extract/manifest.json", manifest)
+            (w / "extract/responses").mkdir()
+            (w / "extract/prompts").mkdir()
             for name, (prompt, _) in chunks.items():
-                (w/"extract/prompts"/(name+".txt")).write_text(prompt, encoding="utf8")
+                (w / "extract/prompts" / (name + ".txt")).write_text(prompt, encoding="utf8")
             self.assertEqual(pipeline.verify(w)[0], manifest)
 
     def test_incremental_probes_retain_manual_duty_and_locations(self):
@@ -194,7 +218,9 @@ class Signals(unittest.TestCase):
         )
         rows = lint.lint(text, [UNIT, NUMBER], "xml")
         self.assertEqual([r["match"] for r in rows], ["24GB", "25000", "2ms", "18998"])
-        self.assertEqual([r["column"] for r in rows], [text.index(s)+1 for s in ["2<b>", "25&#", "2ms", "18998"]])
+        self.assertEqual(
+            [r["column"] for r in rows], [text.index(s) + 1 for s in ["2<b>", "25&#", "2ms", "18998"]]
+        )
         self.assertEqual(matches("<d><p>等待 6ms</d>", UNIT, fmt="xml"), [""])
 
     def test_heading_probes_keep_caption_rules_separate_and_recheck_changes(self):
@@ -204,31 +230,41 @@ class Signals(unittest.TestCase):
         self.assertEqual([x["line"] for x in lint.compare(old, updated, [HEADING])["new"]], [1])
         xml = "<doc><title>开<b>始</b>。</title><fig><title>插图。</title></fig><p>完成。</p></doc>"
         self.assertEqual(matches(xml, HEADING, fmt="xml"), ["。"])
-        cap = dict(RULE, id="cap", check={"kind":"caption_end"})
-        self.assertEqual([r["id"] for r in lint.lint(xml, [cap, HEADING], "xml")], ["heading_end","cap"])
+        cap = dict(RULE, id="cap", check={"kind": "caption_end"})
+        self.assertEqual(
+            [r["id"] for r in lint.lint(xml, [cap, HEADING], "xml")], ["heading_end", "cap"]
+        )
 
     def test_other_partial_rules(self):
-        self.assertEqual(matches("于 09：32 开始，10:04：52 结束。比例 12：35。`10：00`", TIME),
-                         ["09：32", "10:04：52"])
+        self.assertEqual(
+            matches("于 09：32 开始，10:04：52 结束。比例 12：35。`10：00`", TIME),
+            ["09：32", "10:04：52"],
+        )
         self.assertEqual(matches("不是 45：76，时间为 13:52。", TIME), [])
-        self.assertEqual(matches("耗时降低了 2 倍，流量减少三倍。增加了 5 倍。", DROP),
-                         ["降低了 2 倍", "减少三倍"])
+        self.assertEqual(
+            matches("耗时降低了 2 倍，流量减少三倍。增加了 5 倍。", DROP), ["降低了 2 倍", "减少三倍"]
+        )
         self.assertEqual(matches("前置条件: 已配置，12:05。", PUNCT), [":"])
 
     def test_no_pattern_or_unrecognized_scope(self):
         for spec in [
-            {}, "unit_gap", {"kind": "regex"}, {"kind": "manual"},
+            {},
+            "unit_gap",
+            {"kind": "regex"},
+            {"kind": "manual"},
             {"kind": "unit_gap", "units": ["GB", "A.*"]},
             {"kind": "unit_gap", "units": ["GB", "GB"]},
-            {"kind": "unit_gap", "units": []}, {"kind": "unit_gap"},
+            {"kind": "unit_gap", "units": []},
+            {"kind": "unit_gap"},
             {"kind": "quantity_group", "min_digits": True},
             {"kind": "quantity_group", "min_digits": -1},
-            {"kind": "heading_end","marks":"名称"}, {"kind":"time_colon","run":True},
+            {"kind": "heading_end", "marks": "名称"},
+            {"kind": "time_colon", "run": True},
         ]:
             with self.subTest(spec=spec), self.assertRaises(ValueError):
-                lint.validate_check({"kind":"manual","probe":spec})
+                lint.validate_check({"kind": "manual", "probe": spec})
         with self.assertRaises(ValueError):
-            lint.validate_check(dict(kind="manual",when="figure",probe={"kind":"time_colon"}))
+            lint.validate_check(dict(kind="manual", when="figure", probe={"kind": "time_colon"}))
 
     def test_compile_runs_pairs_for_each_format_and_rejects_ambiguous_examples(self):
         c = rule_for_build()
@@ -236,47 +272,53 @@ class Signals(unittest.TestCase):
         self.assertEqual(check["severity"], "error")
         self.assertEqual(check["examples"], [FIXTURE])
         self.assertEqual(lint.lint("新建 24GB", [check])[0]["severity"], "warning")
-        both = dict(c,formats=["md","xml"],examples=[FIXTURE,dict(
-            format="xml",bad="<p>限额 3GB。</p>",good="<p>限额 3 GB。</p>")])
+        both = dict(
+            c,
+            formats=["md", "xml"],
+            examples=[FIXTURE, dict(format="xml", bad="<p>限额 3GB。</p>", good="<p>限额 3 GB。</p>")],
+        )
         compile_items([both])
         for problem in [
-            dict(c,examples=[]), dict(c,formats=["xml","md"]),
-            dict(c,examples=[dict(FIXTURE,bad="没有示例")]),
-            dict(c,examples=[dict(FIXTURE,good="仍然是 2GB。")]),
-            dict(c,examples=[dict(FIXTURE,exec="x")]),dict(c, examples="test"),
-            dict(both,examples=[FIXTURE,dict(format="xml",bad="<p>容量 3GB",good="<p/>")]),
-            dict(both,examples=[FIXTURE,dict(format="xml",bad="<p>3GB</p>",good="<bad")]),
-            dict(c,check={"kind":"manual"}),
+            dict(c, examples=[]),
+            dict(c, formats=["xml", "md"]),
+            dict(c, examples=[dict(FIXTURE, bad="没有示例")]),
+            dict(c, examples=[dict(FIXTURE, good="仍然是 2GB。")]),
+            dict(c, examples=[dict(FIXTURE, exec="x")]),
+            dict(c, examples="test"),
+            dict(both, examples=[FIXTURE, dict(format="xml", bad="<p>容量 3GB", good="<p/>")]),
+            dict(both, examples=[FIXTURE, dict(format="xml", bad="<p>3GB</p>", good="<bad")]),
+            dict(c, check={"kind": "manual"}),
         ]:
             with self.subTest(problem=problem), self.assertRaises(ValueError):
                 compile_items([problem])
-        with self.assertRaisesRegex(ValueError,"冲突"):
-            compile_items([c,dict(RULE,check={"kind":"unit_space","units":["GB"],"space":False})])
+        with self.assertRaisesRegex(ValueError, "冲突"):
+            compile_items(
+                [c, dict(RULE, check={"kind": "unit_space", "units": ["GB"], "space": False})]
+            )
 
     def test_portable_fixtures_and_provenance(self):
         with tempfile.TemporaryDirectory() as d:
-            w=Path(d)/"w"
+            w = Path(d) / "w"
             invoke("init", w)
-            (w/"input/standards/a.md").write_text(RULE["quote"],encoding="utf8")
-            (w/"input/templates/book.md").write_text(TEMPLATE["quote"],encoding="utf8")
-            invoke("prepare",w)
-            self.assertIn("unit_gap",(w/"extract/prompts/part-0001.txt").read_text(encoding="utf8"))
-            dump(w/"extract/responses/part-0001.json",dict(rules=[rule_for_build()]))
-            dump(w/"extract/responses/part-0002.json",TEMPLATE)
-            invoke("collect",w)
-            view=w/"checks.html"
-            code=invoke("inspect",w,"--html",view).strip().split()[-1]
-            self.assertIn("5GB",(view).read_text(encoding="utf8"))
-            invoke("build",w,"--approve",code)
-            skill=w/"pack/docspec-writing"
-            doc=w/"doc.md"
-            doc.write_text("容量 5GB。",encoding="utf8")
-            report=json.loads(invoke("check",skill,doc,script=skill/"scripts/docspec.py"))
+            (w / "input/standards/a.md").write_text(RULE["quote"], encoding="utf8")
+            (w / "input/templates/book.md").write_text(TEMPLATE["quote"], encoding="utf8")
+            invoke("prepare", w)
+            self.assertIn("unit_gap", (w / "extract/prompts/part-0001.txt").read_text(encoding="utf8"))
+            dump(w / "extract/responses/part-0001.json", dict(rules=[rule_for_build()]))
+            dump(w / "extract/responses/part-0002.json", TEMPLATE)
+            invoke("collect", w)
+            view = w / "checks.html"
+            code = invoke("inspect", w, "--html", view).strip().split()[-1]
+            self.assertIn("5GB", (view).read_text(encoding="utf8"))
+            invoke("build", w, "--approve", code)
+            skill = w / "pack/docspec-writing"
+            doc = w / "doc.md"
+            doc.write_text("容量 5GB。", encoding="utf8")
+            report = json.loads(invoke("check", skill, doc, script=skill / "scripts/docspec.py"))
             self.assertTrue(report["manual"])
-            self.assertEqual(report["new"][0]["severity"],"warning")
-            data=json.loads((w/"proposal.json").read_bytes())
-            revised=copy.deepcopy(data)
-            revised["items"]["part-0001"]["rules"][0]["examples"][0]["good"]="变更为 8GB"
-            dump(w/"proposal.json",revised)
-            invoke("check",w,doc,success=False)
-
+            self.assertEqual(report["new"][0]["severity"], "warning")
+            data = json.loads((w / "proposal.json").read_bytes())
+            revised = copy.deepcopy(data)
+            revised["items"]["part-0001"]["rules"][0]["examples"][0]["good"] = "变更为 8GB"
+            dump(w / "proposal.json", revised)
+            invoke("check", w, doc, success=False)

@@ -97,11 +97,19 @@ def _hide(match):
     return re.sub(r"[^\n]", _BARRIER, match[0])
 
 
+def _title_text(row):
+    row = row.rstrip()
+    base = row.rstrip("#")
+    if len(base) != len(row) and base.endswith((" ", "\t")):
+        row = base.rstrip(" \t")
+    return row.rstrip("*_")
+
+
 def _markdown(source, scan):
     fence = ""
     lines = []
     in_list = False
-    nested = set()
+    nested = {}
     for n, row in enumerate(source.split("\n"), 1):
         marker = _FENCED.fullmatch(row)
         if fence:
@@ -118,18 +126,20 @@ def _markdown(source, scan):
         elif in_list and _LIST.match(row) and scan.advisory:
             # This is a best-effort interpretation. Keep legacy blocking rules
             # out of ambiguous indentation, which may be a code example.
-            nested.add(n)
-            lines.append(row)
-            continue
+            nested[n] = row
         lines.append("")
     for index, row in enumerate(_MD_PROTECTED.sub(_hide, "\n".join(lines)).split("\n"), 1):
+        if index in nested:
+            row = _MD_PROTECTED.sub(_hide, nested[index])
         if not row.strip():
             continue
         caption = bool(_MD_CAPTION.match(row))
         heading = bool(_HEADING.match(row)) and not caption
-        if caption or heading:
-            row = re.sub(r"[\t ]+#+$", "", row.rstrip()).rstrip("*_")
-        scan.prose([(row, index, 1)], caption, heading, advisory_only=index in nested)
+        if caption:
+            row = _title_text(row)
+        scan.prose(
+            [(row, index, 1)], caption, heading, md_heading=heading, advisory_only=index in nested
+        )
 
 
 def _pattern(check):
@@ -181,7 +191,7 @@ class _Scan:
         )
         self.findings.append((item, last[1] if last[0] == line else None))
 
-    def prose(self, chunks, caption, heading=False, *, advisory_only=False):
+    def prose(self, chunks, caption, heading=False, *, md_heading=False, advisory_only=False):
         if not chunks or not (self.patterns or self.advisory):
             return
         plain = _LINK.sub(_hide, "".join(t for t, _, _ in chunks)).rstrip()
@@ -194,17 +204,22 @@ class _Scan:
             _, line, column = chunks[i]
             return line, column + offset - boundaries[i]
 
+        headline = _title_text(plain) if md_heading else plain
         for rule, probe in self.advisory:
-            for start, end, suggestion in probes.hits(plain, probe, heading, _pattern):
+            visible = headline if probe["kind"] == "heading_end" else plain
+            for start, end, suggestion in probes.hits(visible, probe, heading, _pattern):
                 sample = plain[max(0, start - 20) : end + 20].strip()
                 self.add(
-                    rule, locate(start), locate(end - 1), plain[start:end],
+                    rule,
+                    locate(start),
+                    locate(end - 1),
+                    plain[start:end],
                     re.sub(_BARRIER + "+", "…", sample),
                 )
                 item = self.findings[-1][0]
                 item.update(severity="warning", probe=probe["kind"], suggestion=suggestion)
                 if probe["kind"] == "heading_end":
-                    self.captions[id(item)] = plain
+                    self.captions[id(item)] = headline
 
         if advisory_only:
             return
@@ -308,9 +323,12 @@ def _xml(source, scan):
 
 _TRIGGERS = {
     "table": re.compile(
-        r"表格|参数表|表\s*[0-9:：]|\|[^\n|]*\||<(\w+:)?(table|row|entry|simpletable|tr|td)\b", re.I
+        r"表格|表题|参数表|(?:表|\bTable)\s*[0-9:：]|\|[^\n|]*\||<(\w+:)?(table|row|entry|simpletable|tr|td)\b",
+        re.I,
     ),
-    "figure": re.compile(r"插图|图题|图片|图\s*[0-9:：]|!\[|<(\w+:)?(fig|figure|image|img)\b", re.I),
+    "figure": re.compile(
+        r"插图|图题|图片|(?:图|\bFigure)\s*[0-9:：]|!\[|<(\w+:)?(fig|figure|image|img)\b", re.I
+    ),
     "parameter": re.compile(r"参数|必填|选填|默认值|可选项|<(\w+:)?(parmname|param)\b", re.I),
 }
 
@@ -363,37 +381,43 @@ def _align(old, new, affected):
 
 def _pairs(old, new, i, j, k, end):
     """Do not zip a modified line with a newly inserted preface."""
-    if j-i == end-k:
+    if j - i == end - k:
         yield from zip(range(i, j), range(k, end))
         return
-    if not j-i or not end-k or (j-i)*(end-k) > 128:
+    if not j - i or not end - k or (j - i) * (end - k) > 128:
         return
     # For unequal blocks accept only unambiguous mutual best matches.
     # A conservative unmatched finding remains visible as new.
     scores = {}
-    for a in range(i,j):
-        for b in range(k,end):
-            if max(len(old[a]),len(new[b])) > 3000:
+    for a in range(i, j):
+        for b in range(k, end):
+            if max(len(old[a]), len(new[b])) > 3000 or old[a].lstrip()[:4] != new[b].lstrip()[:4]:
                 continue
             matcher = SequenceMatcher(None, old[a], new[b])
             if matcher.real_quick_ratio() >= 0.6:
-                scores[a,b] = matcher.ratio()
+                scores[a, b] = matcher.ratio()
     last = k - 1
-    for (a,b), score in scores.items():
+    for (a, b), score in scores.items():
         if b <= last or score < 0.6:
             continue
-        if any((x==a or y==b) and (x,y)!=(a,b) and s >= score - .05
-               for (x,y),s in scores.items()):
+        if any(
+            (x == a or y == b) and (x, y) != (a, b) and s >= score - 0.05
+            for (x, y), s in scores.items()
+        ):
             continue
         last = b
-        yield a,b
+        yield a, b
 
 
-def _project(before, after, findings, captions):
+def _project_group(before, after, findings, captions, *, advisory):
     """Project each old occurrence to at most one unchanged source span."""
     by_line = defaultdict(list)
     for index, (row, last) in enumerate(findings):
+        if ("probe" in row) != advisory:
+            continue
         by_line[row["line"] - 1].append((index, row, last))
+    if not by_line:
+        return {}
     old, new = before.split("\n"), after.split("\n")
     mapping = defaultdict(list)
     for opcode, i, j, k, end_new in _align(old, new, by_line):
@@ -415,9 +439,22 @@ def _project(before, after, findings, captions):
                         shift = 0
                     if shift is None:
                         continue
+                    if j - i != end_new - k and (
+                        not last or old[a][:last].lstrip() != new[b][: last + shift].lstrip()
+                    ):
+                        # Two different objects can share a row layout and an
+                        # offending value after one of them has been deleted.
+                        continue
                 key = (b + 1, row["column"] + shift, row["id"], row["match"], captions.get(id(row)))
                 mapping[key].append(index)
     return mapping
+
+
+def _project(before, after, findings, captions):
+    # Adding an optional hint must never change whether a blocking rule fires.
+    positions = _project_group(before, after, findings, captions, advisory=False)
+    positions.update(_project_group(before, after, findings, captions, advisory=True))
+    return positions
 
 
 def compare(before: str, after: str, rules: list[dict], fmt: str = "md") -> dict:

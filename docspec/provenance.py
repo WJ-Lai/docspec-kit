@@ -1,5 +1,6 @@
 """Local version links. Only tool-generated metadata refers to local files."""
 
+import json
 import os
 from pathlib import Path
 
@@ -61,13 +62,20 @@ def validate_prompt(prompt, fmt):
         and plain(task.get("pack_sha256")),
         "关联任务的格式或版本不符，请核对 --prompt 和 --format",
     )
-    require(task.get("prompt_sha256") == digest(read(prompt)), "任务提示已变化，请重新设计")
+    payload = read(prompt)
+    require(task.get("prompt_sha256") == digest(payload), "任务提示已变化，请重新设计")
+    _, marker, body = payload.partition("任务及事实依据\n\n")
+    require(marker, "无法识别任务提示")
+    definition, _ = json.JSONDecoder().raw_decode(body)
+    require(isinstance(definition, dict), "任务依据需为对象")
     for key, title in (("original", "原稿"), ("facts", "产品依据")):
         path = _linked(prompt.parent, task.get(key))
         require(task.get(key + "_sha256") == digest(read(path)), f"{title}已变化，请重新设计")
     if task.get("guard") is not None:
         original = read(_linked(prompt.parent, task["original"]))
         bounds.validate(task["guard"], original, fmt)
+    expected = bounds.describe(task["guard"]) if task.get("guard") else None
+    require(definition.get("改动边界") == expected, "任务记录与提示中的改动边界不一致")
     return task, digest(raw)
 
 

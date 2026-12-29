@@ -171,15 +171,18 @@ def verify_examples(rule, ref):
     for i, row in enumerate(samples, 1):
         label = f"{ref} examples 第 {i} 对"
         require(
-            isinstance(row, dict) and set(row) == {"format", "bad", "good"}
+            isinstance(row, dict)
+            and set(row) == {"format", "bad", "good"}
             and row["format"] in rule["formats"]
             and all(plain(row[k]) and len(row[k]) <= 2000 for k in ("bad", "good")),
             label + " 需要适用的 format 及各 2000 字符内的 bad、good 文稿",
         )
         fmt = row["format"]
         bad, good = (lint(row[k], [rule], fmt) for k in ("bad", "good"))
-        require(len(bad) == 1 and bad[0]["id"] == rule["id"] and not good,
-                label + " 未通过。bad 应仅命中一次，good 不应报警，XML 必须可解析")
+        require(
+            len(bad) == 1 and bad[0]["id"] == rule["id"] and not good,
+            label + " 未通过。bad 应仅命中一次，good 不应报警，XML 必须可解析",
+        )
         covered.add(fmt)
     require(covered == set(rule["formats"]), f"{ref} examples 必须覆盖该规则的每种格式")
 
@@ -273,8 +276,9 @@ def compile_review(proposal, manifest, chunks):
                 f"{ref} 格式范围错误",
             )
             key = digest(json_text([item, src]))[:12]
-            require(key not in seen, f"{ref} 出现重复规则")
-            seen.add(key)
+            identity = json_text([{k: v for k, v in item.items() if k != "examples"}, src])
+            require(identity not in seen, f"{ref} 出现重复规则")
+            seen.add(identity)
             rule = {**item, "formats": formats, "templates": applies, "id": "R-" + key, "source": src}
             verify_examples(rule, f"{ref} 第 {index} 条")
             rules.append(rule)
@@ -282,7 +286,7 @@ def compile_review(proposal, manifest, chunks):
     spacing = {}
     for rule in rules:
         op = rule["check"].get("probe", rule["check"])
-        if op["kind"] not in ("unit_space","unit_gap"):
+        if op["kind"] not in ("unit_space", "unit_gap"):
             continue
         for template in templates if rule["templates"] == ["*"] else rule["templates"]:
             for fmt in rule["formats"]:
@@ -413,7 +417,7 @@ def guidance(pack, key, case):
     selected = for_format(select(pack, key), case["format"])
     context = "\n".join(case[k] for k in ("task", "facts", "original"))
     manual, patterns = [], {}
-    columns = ("id","text","scope","exceptions","severity")
+    columns = ("id", "text", "scope", "exceptions", "severity")
     for r in selected:
         op = r["check"]
         kind = op["kind"]
@@ -440,15 +444,20 @@ def guidance(pack, key, case):
     examples = [{k: s[k] for k in ("purpose", "sections", "advice")} for s in pack["templates"][key]]
     # One header, one JSON record per rule. Never rank or omit applicable manual
     # rows to meet an input ceiling. Keep free text inside JSON strings.
-    return json.dumps(
-        {
-            "人工判断列": columns,
-            "人工判断": manual,
-            "正文提示（节选，完整机械检查在本地运行）": list(patterns)[:16],
-            "参考模板的写法（按需取舍）": examples,
-        },
-        ensure_ascii=False, separators=(",",":"), allow_nan=False,
-    ) + "\n"
+    return (
+        json.dumps(
+            {
+                "人工判断列": columns,
+                "人工判断": manual,
+                "正文提示（节选，完整机械检查在本地运行）": list(patterns)[:16],
+                "参考模板的写法（按需取舍）": examples,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        + "\n"
+    )
 
 
 def experiment_inputs(work, case):
@@ -465,10 +474,14 @@ def design(work, case, output, max_chars=None):
     material = guidance(pack, case["template"], case)
     payload = prompts.task_prompt(case) + "\n\n" + material
     if max_chars is not None:
-        require(type(max_chars) is int and 0 < max_chars and len(payload) <= max_chars,
-                f"完整输入 {len(payload)} 字符，超出指定长度 {max_chars}。请按任务拆分或调整预算，未截断。")
+        require(
+            type(max_chars) is int and 0 < max_chars and len(payload) <= max_chars,
+            f"完整输入 {len(payload)} 字符，超出指定长度 {max_chars}。请按任务拆分或调整预算，未截断。",
+        )
     save(output, payload)
-    print(f"已生成写作任务 {output}，共 {len(payload)} 字符，人工判断 {len(json.loads(material)['人工判断'])} 条。")
+    print(
+        f"已生成写作任务 {output}，共 {len(payload)} 字符，人工判断 {len(json.loads(material)['人工判断'])} 条。"
+    )
     return digest(json_text(pack))
 
 

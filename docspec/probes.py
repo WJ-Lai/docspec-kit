@@ -2,6 +2,7 @@
 
 No string from a document or model becomes executable. A miss never certifies compliance.
 """
+
 import re
 import string
 from functools import lru_cache
@@ -61,7 +62,7 @@ _AMOUNT = re.compile(
 )
 _COUNTED = re.compile(
     r"\s*(?:个|次|行|条|列|份|台|组|字节|字符|秒|毫秒|分钟|小时|天|年内|页|项|批|片|"
-    r"张|笔|封|元|块|段|人|核|记录|分片|节点|连接|文件|[KMGTP]i?B\b|ms\b|Hz\b|%)"
+    r"张|笔|封|元|块|段|人|核|记录|分片|节点|连接|文件|(?:[KMGTP]i?B|ms|Hz)(?![A-Za-z0-9_])|%)"
 )
 _CLOCK = re.compile(
     r"(?<![0-9A-Za-z_])(?:[01]?[0-9]|2[0-3])[:：][0-5][0-9](?:[:：][0-5][0-9])?(?![0-9A-Za-z_])"
@@ -76,13 +77,14 @@ _TIME_EXCEPTION = re.compile(r"(?:比分|比值|比例|配比|分辨率)\s*(?:�
 @lru_cache(maxsize=128)
 def _measure(units):
     suffix = "|".join(re.escape(u) for u in sorted(units, key=len, reverse=True))
-    return re.compile(_LEFT + r"([0-9]+(?:\.[0-9]+)?)(" + suffix + ")" + _RIGHT)
+    number = r"((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?)"
+    return re.compile(_LEFT + number + "(" + suffix + ")" + _RIGHT)
 
 
 def _group_digits(digits):
     # Do not parse identifiers or unbounded document strings as Python integers.
     first = (len(digits) - 1) % 3 + 1
-    return digits[:first] + "".join("," + digits[i:i + 3] for i in range(first, len(digits), 3))
+    return digits[:first] + "".join("," + digits[i : i + 3] for i in range(first, len(digits), 3))
 
 
 def hits(text, op, heading, punctuation):
@@ -90,14 +92,18 @@ def hits(text, op, heading, punctuation):
     kind = op["kind"]
     if kind == "heading_end":
         if heading and text and text[-1] in op["marks"]:
-            yield len(text)-1, len(text), "核对并去掉标题末尾的点号"
+            yield len(text) - 1, len(text), "核对并去掉标题末尾的点号"
     elif kind == "quantity_group":
         for m in _NUMBER.finditer(text):
             if not op["min_digits"] <= len(m[0]) <= 30:
                 continue
-            left = text[max(0, m.start()-32):m.start()]
-            right = text[m.end():m.end()+24]
-            if _NOT_AMOUNT.search(left) or re.match(r"[A-Za-z]", right) and not _COUNTED.match(right):
+            left = text[max(0, m.start() - 32) : m.start()]
+            right = text[m.end() : m.end() + 24]
+            if _NOT_AMOUNT.search(left) or re.search(r"[A-Za-z0-9\]]:$", left):
+                continue
+            if re.match(r"\s*(?:版|年|号)", right):
+                continue
+            if re.match(r"[A-Za-z]", right) and not _COUNTED.match(right):
                 continue
             if _AMOUNT.search(left) or _COUNTED.match(right):
                 yield *m.span(), _group_digits(m[0])
@@ -105,12 +111,15 @@ def hits(text, op, heading, punctuation):
         for m in _measure(tuple(op["units"])).finditer(text):
             if len(m[0]) > 48:
                 continue
-            left = text[max(0, m.start()-32):m.start()]
+            left = text[max(0, m.start() - 32) : m.start()]
+            suffix = text[m.end() : m.end() + 20]
+            if re.match(r"(?:\.[A-Za-z0-9]|\\|/(?!s\b|min\b|h\b))", suffix):
+                continue
             if not _NOT_AMOUNT.search(left) and not re.search(r"[A-Za-z0-9._-]\s*=\s*$", left):
                 yield *m.span(), f"{m[1]} {m[2]}"
     elif kind == "time_colon":
         for m in _CLOCK.finditer(text):
-            if "：" in m[0] and not _TIME_EXCEPTION.search(text[max(0,m.start()-12):m.start()]):
+            if "：" in m[0] and not _TIME_EXCEPTION.search(text[max(0, m.start() - 12) : m.start()]):
                 yield *m.span(), m[0].replace("：", ":")
     elif kind == "drop_multiple":
         for m in _DECLINE.finditer(text):
@@ -118,4 +127,3 @@ def hits(text, op, heading, punctuation):
     elif kind == "ascii_punct":
         for m in punctuation(op).finditer(text):
             yield *m.span(), "核对是否需要全角标点"
-

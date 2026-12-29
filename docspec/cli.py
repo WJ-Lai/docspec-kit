@@ -99,23 +99,23 @@ def show_rules(args):
 
 def brief(report, rules):
     """Group only new signals. The full artifact always retains all locations."""
-    counts = [len(report[k]) for k in ("new","historical","resolved","manual")]
+    counts = [len(report[k]) for k in ("new", "historical", "resolved", "manual")]
     print("新增 {} 处，历史 {} 处，拟解决 {} 处，人工核对 {} 条。".format(*counts))
-    by_id = {r["id"]:r for r in rules}
+    by_id = {r["id"]: r for r in rules}
     groups = {}
     for found in report["new"]:
         groups.setdefault(found["id"], []).append(found)
     for key, items in groups.items():
         item = items[0]
-        source = by_id.get(key,{}).get("source")
+        source = by_id.get(key, {}).get("source")
         ref = f"　{source['file']} L{source['line']}" if source else ""
         rank = "局部提醒" if item.get("probe") else item["severity"]
         print(f"{rank} {key}　{item['message']}　共 {len(items)} 处{ref}")
         for hit in items[:3]:
             tip = "　建议 " + hit["suggestion"] if hit.get("suggestion") else ""
             print(f"  L{hit['line']}:{hit['column']}　{hit['match']}{tip}")
-        if len(items)>3:
-            print(f"  另有 {len(items)-3} 处，详见完整检查结果。")
+        if len(items) > 3:
+            print(f"  另有 {len(items) - 3} 处，详见完整检查结果。")
     print("未展示旧文片段。交付前请核对完整评审页和人工项。")
 
 
@@ -181,7 +181,7 @@ def main(argv=None):
     p.add_argument("--original", required=True, type=Path, help="新写时提供空文本文件")
     p.add_argument("--task", required=True)
     p.add_argument("--facts", required=True, type=Path, help="产品变更依据的 UTF-8 文件路径")
-    p.add_argument("--max-chars",type=int,help="完整输入的字符上限，超出时不生成文件")
+    p.add_argument("--max-chars", type=int, help="完整输入的字符上限，超出时不生成文件")
     p.add_argument("--template", required=True)
     p.add_argument("--format", choices=["xml", "md"])
     p.add_argument("--out", type=Path, required=True)

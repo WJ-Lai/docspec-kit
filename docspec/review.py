@@ -46,11 +46,12 @@ def _validate(text, fmt):
         raise ValueError("Markdown 顶层代码块围栏未闭合")
 
 
-def _edits(left, right):
+def _edits(left, right, guard=None):
     edits = []
-    for kind, first, end, new_first, new_end in difflib.SequenceMatcher(
-        None, left, right
-    ).get_opcodes():
+    changes = bounds.bounded_edits(guard, left, right)
+    if changes is None:
+        changes = difflib.SequenceMatcher(None, left, right).get_opcodes()
+    for kind, first, end, new_first, new_end in changes:
         if kind == "equal":
             continue
         entry = dict(
@@ -99,17 +100,19 @@ def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draf
         candidate_sha256=digest(candidate),
         rules_sha256=digest(json_text(rules)),
         candidate_path=reference,
-        changes=_edits(left, right),
+        changes=_edits(left, right, guard),
         issues=issues,
         manual=checks,
     )
     if guard:
         plan["guard"] = guard
         for change in plan["changes"]:
-            reason = bounds.check_hunk(guard,original,fmt,change)
+            reason = bounds.check_hunk(guard, original, fmt, change)
             if reason:
                 change["outside"] = reason
-        if guard.get("keep_xml_structure") and bounds.signature(original) != bounds.signature(candidate):
+        if guard.get("keep_xml_structure") and bounds.signature(original) != bounds.signature(
+            candidate
+        ):
             checks.append("候选稿中存在 XML 标记变化。请拒绝相关改动，导出前将重新比较所选结果。")
     plan["review_id"] = digest(json_text(plan))
     md, html = _present(plan)
@@ -147,7 +150,7 @@ def review(
     """Create a new offline review folder. Do not modify either input."""
     path = os.path.relpath(candidate_path, output) if candidate_path else None
     draft = verify_draft(candidate_path, candidate, original, fmt, template, pack_sha)
-    plan, files = _bundle(original, candidate, rules, fmt, path, template, pack_sha, draft,guard)
+    plan, files = _bundle(original, candidate, rules, fmt, path, template, pack_sha, draft, guard)
     output.mkdir(parents=True, exist_ok=False)
     files["decisions.json"] = json_text(_blank(plan))
     for name, text in files.items():
@@ -188,8 +191,9 @@ def apply(
     draft = manifest.get("draft")
     if draft is not None and not isinstance(draft, dict):
         raise ValueError("评审目录中的稿件记录无效")
-    plan, frozen = _bundle(original, snapshot, rules, fmt, path, template, pack_sha, draft,
-                           manifest.get("guard"))
+    plan, frozen = _bundle(
+        original, snapshot, rules, fmt, path, template, pack_sha, draft, manifest.get("guard")
+    )
     for name, text in frozen.items():
         if read(review_dir / name) != text:
             raise ValueError(f"{name} 与当前原稿、候选稿或规则不符，请重新评审")
@@ -209,8 +213,10 @@ def apply(
             lines[hunk["start"] : hunk["end"]] = [hunk["after"]]
     result = "".join(lines)
     _validate(result, fmt)
-    if plan.get("guard",{}).get("keep_xml_structure"):
-        require(bounds.signature(result)==bounds.signature(original), "所选改动更改了受保护的 XML 结构")
+    if plan.get("guard", {}).get("keep_xml_structure"):
+        require(
+            bounds.signature(result) == bounds.signature(original), "所选改动更改了受保护的 XML 结构"
+        )
     final = compare(original, result, rules, fmt)
     problems = [
         f"{item['id']} 第 {item['line']} 行 {item['message']}"
@@ -243,7 +249,7 @@ def _run(args):
             candidate_path=args.candidate,
             template=args.template,
             pack_sha=pack_sha,
-            guard=bounds.from_args(args,original,fmt),
+            guard=bounds.from_args(args, original, fmt),
         )
         print(f"请审阅 {len(plan['changes'])} 处改动，打开 {args.output_dir / 'review.html'}")
     else:
@@ -306,7 +312,7 @@ def _present(plan):
     ]
     html = [f"<h1>{title}</h1><p>{help_text}</p>"]
     if plan.get("guard"):
-        desc=bounds.describe(plan["guard"])
+        desc = bounds.describe(plan["guard"])
         html.append(f"<aside>{escape(desc)}</aside>")
         md.append(desc)
     if plan["pack_sha256"]:
@@ -346,7 +352,7 @@ def _present(plan):
         kind = {"replace": "修改", "delete": "删除", "insert": "新增"}[item["kind"]]
         md.append(f"## {kind} {cid}")
         if item.get("outside"):
-            reason="超出授权范围，请拒绝此项。" + item["outside"]
+            reason = "超出授权范围，请拒绝此项。" + item["outside"]
             md.append(reason)
             html.append(f"<aside>{escape(reason)}</aside>")
         html.append(
@@ -355,7 +361,7 @@ def _present(plan):
         )
         for value, label in (("pending", "待定"), ("approve", "批准"), ("reject", "拒绝")):
             checked = " checked" if value == "pending" else ""
-            disabled = " disabled" if item.get("outside") and value=="approve" else ""
+            disabled = " disabled" if item.get("outside") and value == "approve" else ""
             html.append(
                 f'<label><input type="radio" name="{cid}" value="{value}"{checked}{disabled}>{label}</label>'
             )
