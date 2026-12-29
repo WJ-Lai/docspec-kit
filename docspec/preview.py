@@ -137,7 +137,27 @@ def create(work: Path):
         ),
         _case("单位清单未收录 TB", "unit_gap", "空间为 2TB。", "空间为 2 TB。", "2TB"),
     ]
-    dump(work / "tests.json", dict(cases=cases))
+    controls = [
+        dict(
+            id="配置值原样保留",
+            kind="unit_gap",
+            format="md",
+            template="guide",
+            before="",
+            good="配置示例为 `backup.limit=4GB`。",
+            why="代码中的配置值不能多加空格。",
+        ),
+        dict(
+            id="保留工单编号",
+            kind="quantity_group",
+            format="xml",
+            template="guide",
+            before="",
+            good="<p>记录参见工单 #29581。</p>",
+            why="工单号不表示数量。",
+        ),
+    ]
+    dump(work / "tests.json", dict(cases=cases, controls=controls))
     result = trial.run(
         work,
         work / "trial",
