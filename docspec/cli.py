@@ -71,6 +71,8 @@ def make_task(args):
     guard = bounds.from_args(args, case["original"], fmt)
     if guard:
         case["guard"] = guard
+    if args.edits_only:
+        case["edits_only"] = True
     sidecar = provenance.task_file(args.out)
     require(not sidecar.exists() and not sidecar.is_symlink(), "任务记录已存在，请使用新提示文件名")
     pack_sha = pipe.design(
@@ -82,9 +84,9 @@ def make_task(args):
 def unpack(args):
     from . import provenance
 
-    provenance.validate_prompt(args.prompt, args.format)
-    blocked = pipe.unpack(args.answer, args.out, args.format)
-    provenance.record_draft(args.out, args.prompt, blocked, args.format)
+    linked, task_sha = provenance.validate_prompt(args.prompt, args.format)
+    blocked = pipe.unpack(args.answer, args.out, args.format, task=linked)
+    provenance.record_draft(args.out, args.prompt, blocked, args.format, expected=task_sha)
 
 
 def detect_format(file):
@@ -207,6 +209,11 @@ def main(argv=None):
     p.add_argument("--id", help="只查看指定适用条款的级别、范围、原文与例外")
     p = command("design", "生成写作任务文件", make_task)
     bounds.options(p)
+    p.add_argument(
+        "--edits-only",
+        action="store_true",
+        help="只让模型回传变动行，须同时指定替换行范围或插入锚点",
+    )
     p.add_argument("--original", required=True, type=Path, help="新写时提供空文本文件")
     p.add_argument("--task", required=True)
     p.add_argument("--facts", required=True, type=Path, help="产品变更依据的 UTF-8 文件路径")

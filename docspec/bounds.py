@@ -80,6 +80,77 @@ def validate(guard, source, fmt):
     return guard
 
 
+def validate_assembly(source, fmt, guard):
+    validate(guard, source, fmt)
+    require(
+        source.strip() and guard and any(k in guard for k in _FIELDS[:3]),
+        "--edits-only 仅适用于有明确行号边界的存量原稿",
+    )
+    require(
+        not (guard.get("insert_after") == 0 and source.startswith("\ufeff")),
+        "有 BOM 的原稿不支持仅改动行模式在文首插入",
+    )
+
+
+def _ending(line):
+    return line[len(line.rstrip("\r\n")) :]
+
+
+def assemble(source, fmt, guard, edits):
+    """Only the operator supplies coordinates. No model text can name a file."""
+    from .review import _validate
+
+    validate_assembly(source, fmt, guard)
+    require(isinstance(edits, list), "edits 应为数组，未改动时请返回空数组")
+    original = source.splitlines(keepends=True)
+    assembled = original.copy()
+    anchor = guard.get("table_row_after", guard.get("insert_after"))
+    if "table_row_after" in guard:
+        require(len(edits) <= 1, "只允许新增一个独占行的表格行")
+    seen = set()
+    inserted = []
+    for edit in edits:
+        require(
+            isinstance(edit, dict)
+            and set(edit) == {"line", "text"}
+            and type(edit["line"]) is int
+            and isinstance(edit["text"], str),
+            "edits 每项只接受整数 line 和字符串 text",
+        )
+        n, text = edit["line"], edit["text"]
+        require(
+            not re.search(r"[\0\n\r\v\f\x1c-\x1e\x85\u2028\u2029\ufeff]", text),
+            "每个 text 只能是一行，不能带换行符、BOM 或空字符",
+        )
+        if anchor is not None:
+            require(n == anchor, "插入点和授权位置不一致")
+            inserted.append(text + (_ending(original[max(anchor - 1, 0)]) or "\n"))
+            continue
+        require(
+            n not in seen and any(a <= n <= b for a, b in _ranges(guard["allow_lines"])),
+            "替换行号重复或越界",
+        )
+        seen.add(n)
+        old = original[n - 1]
+        suffix = _ending(old)
+        require(text or suffix, "不允许删除原稿末行")
+        prefix = "\ufeff" if n == 1 and old.startswith("\ufeff") else ""
+        assembled[n - 1] = prefix + text + suffix
+    if inserted:
+        assembled[anchor:anchor] = inserted
+    result = "".join(assembled)
+    _validate(result, fmt)
+    require(assembled == result.splitlines(keepends=True), "行边界发生变化，请重新拟稿")
+    for kind, start, end, a, b in bounded_edits(guard, original, assembled) or []:
+        reason = check_hunk(
+            guard, source, fmt, dict(kind=kind, start=start, end=end, after="".join(assembled[a:b]))
+        )
+        require(not reason, reason)
+    if guard.get("keep_xml_structure"):
+        require(signature(source) == signature(result), "拟稿更改了受保护的 XML 结构")
+    return result
+
+
 def describe(guard):
     result = []
     if "allow_lines" in guard:

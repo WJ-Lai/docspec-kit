@@ -373,6 +373,10 @@ def _present(plan):
         md.extend(["适用模板", _literal(plan["template"])])
         html.append(f"<p>适用模板　{escape(plan['template'])}</p>")
     if plan["draft"]:
+        if plan["draft"].get("edits_only"):
+            note = "模型仅回传变动行，已从关联原稿本地重建完整拟稿。请核对以下每处实际改动。"
+            html.append(f"<aside>{note}</aside>")
+            md.append(note)
         if plan["draft"].get("linked"):
             d = plan["draft"]
             require(

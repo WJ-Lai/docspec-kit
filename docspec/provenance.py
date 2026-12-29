@@ -31,12 +31,15 @@ def record_task(args, fmt, pack_sha):
     guard = bounds.from_args(args, original, fmt)
     if guard:
         case["guard"] = guard
+    if args.edits_only:
+        case["edits_only"] = True
     require(data.startswith(task_prompt(case) + "\n\n"), "生成任务时原稿或事实变化，请重新设计")
     dump(
         task_file(prompt),
         dict(
             schema=1,
             guard=guard,
+            **({"edits_only": True} if args.edits_only else {}),
             format=fmt,
             template=args.template,
             pack_sha256=pack_sha,
@@ -100,11 +103,21 @@ def validate_prompt(prompt, fmt):
         bounds.validate(task["guard"], original, fmt)
     expected = bounds.describe(task["guard"]) if task.get("guard") else None
     require(definition.get("改动边界") == expected, "任务记录与提示中的改动边界不一致")
+    if "edits_only" in task:
+        require(
+            task["edits_only"] is True and definition.get("答复形式") == "只返回变动行",
+            "答复形式与原任务不一致",
+        )
+        bounds.validate_assembly(definition["original"], fmt, task.get("guard"))
+        task["base_text"] = definition["original"]
+    else:
+        require("答复形式" not in definition, "任务记录缺少答复形式")
     return {**task, "instruction": definition["task"]}, digest(raw)
 
 
-def record_draft(out, prompt, blocked, fmt):
+def record_draft(out, prompt, blocked, fmt, *, expected=None):
     _, task_sha = validate_prompt(prompt, fmt)
+    require(task_sha == expected, "拆分期间任务材料发生变化，请重新生成")
     name = "incomplete.txt" if blocked else "candidate." + fmt
     dump(
         out / "draft.json",
@@ -169,4 +182,6 @@ def verify_draft(path, candidate, original, fmt, template, pack_sha):
         result["guard"] = task["guard"]
     if linked and "source_work" in task:
         result["read_originals"] = True
+    if linked and task.get("edits_only"):
+        result["edits_only"] = True
     return result

@@ -47,19 +47,35 @@ TEMPLATE = """此段来自真人写好的范文。描述它的用途、实际出
 quote 是本段的一个原文短引，用来核对来源。输出结构：
 {"purpose":"适用任务","sections":["实际栏目"],"advice":["适用场景及参考写法"],"quote":"原文","notes":"需确认事项或空字符串"}"""
 
-DESIGN = """完成一次技术资料设计，在副本中拟稿。改动必须限制在任务范围内。正式规范优先于范例，
+_INTRO = """完成一次技术资料设计，在副本中拟稿。改动必须限制在任务范围内。正式规范优先于范例，
 范文只作参考，未违反正式规范时保留局部写法和表格列数。范文结构不同只在 design 提醒一次，
-说明照范文会如何改动，按业务需要取舍。产品事实必须有本次材料支持，禁止从范文复制数值。
-原稿为空时新写；否则 candidate 是含未改部分的完整原稿副本，保留换行、标识、链接、引用、
-条件属性、数值、配置值、界面原文和未授权内容。原稿历史问题只在 design 另列，不能顺手修订。
+说明照范文会如何改动，按业务需要取舍。产品事实必须有本次材料支持，禁止从范文复制数值。"""
+_CAUTION = """条件属性、数值、配置值、界面原文和未授权内容。原稿历史问题只在 design 另列，不能顺手修订。
 检查新增内容引起的上下文问题。不得猜测缺失事实。“未说明”与“没有默认值”严格区分。
 缺事实、强制规则冲突、需扩大范围或无法提供完整候选时写入 pending，不把占位符写进正文。
 可保留有依据的候选片段供讨论。设计稿写明推荐方案、所有变更位置、理由、依据及核验边界。
 每条 risks 只列确切条款及对应位置，或原句、具体误读和后果。纯偏好和近义改写不提。
 同类项合并展示，允许零建议。没有明确违规的获准拟稿应原样保留。不得仅因“建议”“尽量”等措辞偏好改写合规句子。
-不得声称运行了程序、已通过平台、已批准或已合入。
-输出 JSON 字段必须为 {"design":"设计依据及变更说明","candidate":"完整拟文，保持要求的格式","risks":["有依据的问题"],"pending":["待决事项"]}。
+不得声称运行了程序、已通过平台、已批准或已合入。"""
+DESIGN = (
+    f"""{_INTRO}
+原稿为空时新写；否则 candidate 是含未改部分的完整原稿副本，保留换行、标识、链接、引用、
+{_CAUTION}
+"""
+    + """输出 JSON 字段必须为 {"design":"设计依据及变更说明","candidate":"完整拟文，保持要求的格式","risks":["有依据的问题"],"pending":["待决事项"]}。
 没有问题和待决事项时使用空数组。"""
+)
+
+_EDITS = (
+    f"""{_INTRO}
+只交付授权处的变动行，由本地程序重建全文。保留缩进、标识、链接、引用、
+{_CAUTION}
+"""
+    + """输出 JSON 字段必须为 {"design":"设计依据及变更说明","edits":[{"line":1,"text":"完整一行"}],"risks":["有依据的问题"],"pending":["待决事项"]}。
+只写变化的行，不附原文。line 为本次授权的原稿整数行号，text 保留缩进与标记，不含换行符。
+替换时填写被替换的原稿行号，同一行只写一次。插入时每项均填指定的插入锚点行号，按插入顺序排列。
+新增表格行时只交一项，text 含这一行的全部标记。没有问题、待决或改动时相应数组为空。缺依据时写 pending 并返回空 edits。"""
+)
 
 
 def extract_prompt(kind, file, first, text, keys, version=4):
@@ -98,4 +114,8 @@ def task_prompt(case):
     data = {k: case[k] for k in ("task", "template", "format", "facts", "original")}
     if case.get("guard"):
         data["改动边界"] = bounds.describe(case["guard"])
-    return "\n\n".join((BOUNDARY, DESIGN, "任务及事实依据", json_text(data)))
+    edits_only = case.get("edits_only", False)
+    if edits_only:
+        bounds.validate_assembly(case["original"], case["format"], case.get("guard"))
+        data["答复形式"] = "只返回变动行"
+    return "\n\n".join((BOUNDARY, _EDITS if edits_only else DESIGN, "任务及事实依据", json_text(data)))

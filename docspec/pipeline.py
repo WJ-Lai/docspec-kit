@@ -608,26 +608,34 @@ def design(work, case, output, max_chars=None, *, read_originals=False):
     return digest(json_text(pack))
 
 
-def unpack(answer, out, fmt="md"):
+def unpack(answer, out, fmt="md", *, task=None):
     result = get_json(answer, model=True)
+    only = bool(task and task.get("edits_only"))
+    field = "edits" if only else "candidate"
     require(
-        set(result) == {"design", "candidate", "risks", "pending"}
+        set(result) == {"design", field, "risks", "pending"}
         and plain(result["design"])
-        and isinstance(result["candidate"], str)
         and string_list(result["risks"])
         and string_list(result["pending"]),
-        "答复应包含 design、candidate 和数组 risks、pending",
+        f"答复应包含 design、{field} 和数组 risks、pending。变动行答复须提供对应 --prompt",
     )
-    require(plain(result["candidate"]) or result["pending"], "缺少候选全文")
+    blocked = bool(result["pending"])
+    if only:
+        from .bounds import assemble
+
+        require(not blocked or result["edits"] == [], "有待决事项时请返回空 edits")
+        candidate = "" if blocked else assemble(task["base_text"], fmt, task["guard"], result["edits"])
+    else:
+        candidate = result["candidate"]
+    require(isinstance(candidate, str) and (plain(candidate) or blocked), "缺少候选全文")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
     report = ["# 资料设计", "", result["design"]]
     for field, label in [("pending", "待决事项"), ("risks", "风险及依据")]:
         report += ["", "## " + label, ""] + (["- " + x for x in result[field]] or ["无"])
-    blocked = bool(result["pending"])
     name = "incomplete.txt" if blocked else "candidate." + fmt
     save(out / "design.md", "\n".join(report) + "\n")
-    save(out / name, result["candidate"])
+    save(out / name, candidate)
     print(
         "有未决问题，仅输出不完整稿，补充依据后重新设计。"
         if blocked
