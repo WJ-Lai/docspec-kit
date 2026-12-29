@@ -155,7 +155,7 @@ def _document(pack, candidate, template, original, fmt):
 def _controls(pack, rows, cases):
     """Check already acceptable drafts separately. Silence can mean no coverage."""
     seen = {r["id"] for r in cases}
-    used = {(r["template"], r["format"], _lf(r["good"]).strip()) for r in cases}
+    used = {(r["format"], _lf(r["good"]).strip()) for r in cases}
     examples = {
         (x["format"], _lf(x[side]).strip())
         for rule in pack["rules"]
@@ -174,9 +174,9 @@ def _controls(pack, rows, cases):
         fmt = c["format"]
         require(fmt in ("md", "xml") and c["kind"] in _SUPPORTED, "合规稿的检查类别或格式无效")
         old, text = _lf(c["before"]), _lf(c["good"])
-        key = (c["template"], fmt, text.strip())
+        key = (fmt, text.strip())
         require(
-            c["id"] not in seen and key not in used and key[1:] not in examples and text != old,
+            c["id"] not in seen and key not in used and key not in examples and text != old,
             "题号或合规稿重复，沿用了提炼样例，或没有新增内容",
         )
         seen.add(c["id"])

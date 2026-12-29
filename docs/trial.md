@@ -1,5 +1,7 @@
 # 在核准前试跑
 
+**已收到独立写作包**时，跳过下面的构建器演示和修改提案步骤，在包根目录执行 `python3 scripts/docspec.py trial . --cases ../case/tests.json --out ../case/试跑1`。也可只扫描拟稿，使用 `python3 scripts/docspec.py trial . --template 用户指南 --original ../case/original.xml --candidate ../case/candidate.xml --out ../case/试跑2`。请换成实际模板键。独立包没有 preview、原始工作区或提案编辑命令。
+
 同一条规范可能要求“数字和计量单位之间有空隙”，同时又要求配置原值照录。先看检查器实际会给作者看什么，再决定该不该启用提醒。
 
 ## 不用自己的材料也能试

@@ -217,6 +217,8 @@ def _separator(cells):
 def _md_width(lines, n):
     from .lint import _FENCED
 
+    if lines[0].startswith("\ufeff"):
+        lines = [lines[0][1:], *lines[1:]]
     fence = ""
     comment = False
     for line in lines[:n]:

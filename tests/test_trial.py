@@ -26,7 +26,7 @@ GOOD = dict(
 
 class Trial(unittest.TestCase):
     def test_different_template_cannot_reuse_the_same_control(self):
-        from docspec import trial, pipeline
+        from docspec import pipeline, trial
 
         pack = pipeline.inspect(self.work)
         pack["templates"]["other"] = pack["templates"]["guide"]

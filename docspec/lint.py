@@ -129,7 +129,8 @@ def _markdown(source, scan):
     lines = []
     in_list = False
     nested = {}
-    original = source.split("\n")
+    bom = source.startswith("\ufeff")
+    original = source.removeprefix("\ufeff").split("\n")
     for n, row in enumerate(original, 1):
         marker = _FENCED.fullmatch(row)
         if fence:
@@ -179,7 +180,7 @@ def _markdown(source, scan):
         if caption:
             row = _title_text(row)
         scan.prose(
-            [(row, index, 1)],
+            [(row, index, 2 if bom and index == 1 else 1)],
             caption,
             heading,
             md_heading=original[index - 1] if heading else "",
@@ -207,6 +208,7 @@ def _pattern(check):
 class _Scan:
     def __init__(self, rules, markdown=False):
         self.markdown = markdown
+        self.scoped = False
         self.patterns = []
         self.advisory = []
         self.captions = {}
@@ -216,6 +218,7 @@ class _Scan:
         for rule in rules:
             check = rule["check"]
             validate_check(check)
+            self.scoped |= "xml_in" in check
             if check["kind"] == "xml_attr":
                 self.attributes.append(rule)
             elif "probe" in check:
@@ -263,7 +266,7 @@ class _Scan:
                 headline = label[:-1].rstrip("*_")
         measured = probes.unstyle(plain) if self.markdown and self.advisory else plain
         for rule, probe in self.advisory:
-            if "xml_in" in rule["check"] and block not in rule["check"]["xml_in"]:
+            if block not in rule["check"].get("xml_in", (None,)):
                 continue
             visible = headline if probe["kind"] == "heading_end" else plain
             if probe["kind"] in ("unit_gap", "quantity_group"):
@@ -291,7 +294,7 @@ class _Scan:
             return
         for rule, pattern in self.patterns:
             check = rule["check"]
-            if "xml_in" in check and block not in check["xml_in"]:
+            if block not in check.get("xml_in", (None,)):
                 continue
             kind = check["kind"]
             if kind == "caption_end" and not caption:
@@ -316,14 +319,30 @@ def _xml(source, scan):
     parser = expat.ParserCreate(namespace_separator="}")
     path = []
     chunks = []
+    local = []
     caption = heading = protected = 0
 
     def at():
         return parser.CurrentLineNumber, parser.CurrentColumnNumber + 1
 
     def emit():
-        scan.prose(chunks, bool(caption), bool(heading), block=path[-1] if path else None)
+        scan.prose(chunks, bool(caption), bool(heading))
         chunks.clear()
+
+    # Scope direct block prose independently. A title can contain paragraphs
+    # and still needs exactly one end-of-title punctuation check.
+    def emit_local():
+        if local:
+            block = next((tag for tag in reversed(path) if tag not in _INLINE_TAGS), None)
+            if block:
+                scan.prose(local, False, block=block)
+            local.clear()
+
+    def append(text):
+        item = (text, *at())
+        chunks.append(item)
+        if scan.scoped:
+            local.append(item)
 
     def start(name, attributes):
         nonlocal caption, heading, protected
@@ -342,16 +361,18 @@ def _xml(source, scan):
                 )
         if not protected:
             if tag in _LITERAL_TAGS:
-                chunks.append((_BARRIER, *at()))
+                append(_BARRIER)
                 protected = len(path) + 1
-            elif not (caption or heading) and tag not in _INLINE_TAGS:
-                emit()
-                if tag in {"caption", "figcaption", "tablecaption"} or (
-                    tag == "title" and path and path[-1] in {"fig", "figure", "table"}
-                ):
-                    caption = len(path) + 1
-                elif tag == "title":
-                    heading = len(path) + 1
+            elif tag not in _INLINE_TAGS:
+                emit_local()
+                if not (caption or heading):
+                    emit()
+                    if tag in {"caption", "figcaption", "tablecaption"} or (
+                        tag == "title" and path and path[-1] in {"fig", "figure", "table"}
+                    ):
+                        caption = len(path) + 1
+                    elif tag == "title":
+                        heading = len(path) + 1
         path.append(tag)
 
     def end(_name):
@@ -361,14 +382,16 @@ def _xml(source, scan):
         if protected:
             if depth == protected:
                 protected = 0
-        elif depth in (caption, heading) or (not (caption or heading) and tag not in _INLINE_TAGS):
-            emit()
-            caption = heading = 0
+        elif tag not in _INLINE_TAGS:
+            emit_local()
+            if depth in (caption, heading) or not (caption or heading):
+                emit()
+                caption = heading = 0
         path.pop()
 
     def content(text):
         if not protected and text:
-            chunks.append((text, *at()))
+            append(text)
 
     def unsupported(*_):
         raise ValueError("DTD")

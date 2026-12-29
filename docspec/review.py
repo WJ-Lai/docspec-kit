@@ -34,7 +34,7 @@ def _validate(text, fmt):
         return [(e.tag, len(e), e.attrib) for e in document.iter()]
 
     fence = ""
-    for physical in bounds.physical_lines(text):
+    for physical in bounds.physical_lines(text.removeprefix("\ufeff")):
         line = physical.rstrip("\r\n")
         match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
         if match:
@@ -241,9 +241,14 @@ def apply(
         if hunk["id"] in selected:
             if hunk.get("outside"):
                 raise ValueError(f"{hunk['id']} 超出授权范围，{hunk['outside']}")
-            lines[hunk["start"] : hunk["end"]] = [hunk["after"]]
+            lines[hunk["start"] : hunk["end"]] = bounds.physical_lines(hunk["after"])
     result = "".join(lines)
-    _validate(result, fmt)
+    require(bounds.physical_lines(result) == lines, "所选改动合并了原有行边界，请重新拟稿并评审")
+    shape = _validate(result, fmt)
+    if fmt == "xml" and original and result not in (original, snapshot):
+        prior = _validate(original, fmt)
+        if shape != prior and prior == _validate(snapshot, fmt):
+            raise ValueError("部分批准引入未展示的 XML 结构变化，请按所选内容重新拟稿并评审")
     if plan.get("guard", {}).get("keep_xml_structure"):
         require(
             bounds.signature(result) == bounds.signature(original), "所选改动更改了受保护的 XML 结构"
