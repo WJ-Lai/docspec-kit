@@ -15,6 +15,29 @@ def entry(line, text):
 
 
 class LocalAssembly(unittest.TestCase):
+    def test_unicode_separators_do_not_renumber_physical_lines(self):
+        from docspec import review
+
+        for delimiter in ("\u2028", "\u2029", "\x85"):
+            with self.subTest(delimiter=delimiter), tempfile.TemporaryDirectory() as temp:
+                source = f"<topic><p>甲{delimiter}受保护</p>\n<p>可改</p>\r\n</topic>"
+                guard = bounds.make(source, "xml", allow_lines="2", keep_xml_structure=True)
+                wanted = source.replace("可改", "新")
+                self.assertEqual(bounds.assemble(source, "xml", guard, [entry(2, "<p>新</p>")]), wanted)
+                with self.assertRaises(ValueError):
+                    bounds.assemble(source, "xml", guard, [entry(2, "改写</p>")])
+                path = Path(temp)
+                invalid = review.review(
+                    source, source.replace("受保护", "改写"), [], "xml", path / "bad", guard=guard
+                )
+                self.assertTrue(invalid["changes"][0].get("outside"))
+                plan = review.review(source, wanted, [], "xml", path / "good", guard=guard)
+                self.assertEqual(plan["changes"][0]["start"], 1)
+                form = json.loads((path / "good/decisions.json").read_bytes())
+                form["decisions"] = {k: "approve" for k in form["decisions"]}
+                dump(path / "good/decisions.json", form)
+                self.assertEqual(review.apply(source, [], path / "good"), wanted)
+
     def run_edits(self, source, edits, fmt="md", **kw):
         return bounds.assemble(source, fmt, bounds.make(source, fmt, **kw), edits)
 
@@ -90,6 +113,10 @@ class LocalAssembly(unittest.TestCase):
 
 
 class LineWorkflow(unittest.TestCase):
+    def test_start_anchor_in_prompt(self):
+        self.design("--insert-after", "0")
+        self.assertIn("line 填 0", self.p.read_text(encoding="utf8"))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -101,6 +101,16 @@ class ReadOriginals(unittest.TestCase):
         self.apply(self.w)
         self.assertFalse((self.d / "final.md").exists())
 
+    def test_missing_source_reference_cannot_switch_material_type(self):
+        self.design(self.w, "--read-originals", "--edits-only")
+        marker = self.d / "任务.task.json"
+        task = data(marker)
+        del task["source_work"]
+        dump(marker, task)
+        dump(self.d / "a.json", dict(design="不改", edits=[], risks=[], pending=[]))
+        invoke("unpack", self.d / "a.json", self.out, "--prompt", self.prompt, success=False)
+        self.assertFalse(self.out.exists())
+
     def test_reference_data_stays_bound_even_with_an_identical_portable_copy(self):
         self.generate("容量 8 GB。\n")
         portable = self.d / "copy"
@@ -127,6 +137,27 @@ class ReadOriginals(unittest.TestCase):
 
 
 class ManualDisplay(unittest.TestCase):
+    def test_exact_quotes_survive_same_line_grouping(self):
+        rules = [
+            dict(
+                id=f"R{i}",
+                text=f"核对 {i}",
+                severity="error",
+                check={"kind": "manual"},
+                source={"file": "a", "line": 5},
+                quote=f"第{i}条原文 <p>。",
+            )
+            for i in range(2)
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / "r"
+            review.review("旧", "新", rules, "md", folder)
+            for i in range(2):
+                self.assertIn(
+                    f"第{i}条原文 &lt;p&gt;。", (folder / "review.html").read_text(encoding="utf8")
+                )
+                self.assertIn(f"第{i}条原文 <p>。", (folder / "review.md").read_text(encoding="utf8"))
+
     def test_group_on_exact_source_location_only_and_keep_all_obligations(self):
         rules = []
         for i, (file, line) in enumerate(
