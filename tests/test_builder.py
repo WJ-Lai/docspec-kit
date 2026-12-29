@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,13 @@ class Builder(unittest.TestCase):
         skill = self.complete(24)
         self.assertTrue((skill / "SKILL.md").exists())
         for ref in ("review.md", "checks.md", "trial.md"):
+            for source, base in (
+                (REPO / "skills" / "docspec-writing", REPO / "docs"),
+                (skill, skill / "references"),
+            ):
+                body = (source / "SKILL.md").read_text(encoding="utf8")
+                links = re.findall(r"\]\(([^)]+)\)", body)
+                self.assertIn((base / ref).resolve(), [(source / link).resolve() for link in links])
             self.assertEqual(
                 (skill / "references" / ref).read_text(encoding="utf-8"),
                 (REPO / "docs" / ref).read_text(encoding="utf-8"),
