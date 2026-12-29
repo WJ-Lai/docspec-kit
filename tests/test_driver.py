@@ -8,6 +8,18 @@ from unittest.mock import patch
 
 
 class Dsh(unittest.TestCase):
+    def test_confirm_dialog_describes_derived_requests_and_storage(self):
+        from argparse import ArgumentParser
+        from docspec import driver
+
+        parser = ArgumentParser()
+        sub = parser.add_subparsers()
+        driver.register(sub)
+        for name in ("dsh-run", "dsh-extract", "dsh-bench"):
+            help_text = sub.choices[name].format_help()
+            for term in ("标题", "会话", "留存", "路由"):
+                self.assertIn(term, help_text)
+
     def test_confirmation_required(self):
         from docspec.driver import run
 

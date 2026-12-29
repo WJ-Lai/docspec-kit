@@ -71,6 +71,28 @@ class XMLReplay(unittest.TestCase):
         self.assertEqual(list(self.out.iterdir()), [mark])
         self.assertEqual(mark.read_bytes(), b"original")
 
+    def test_line_response_experiment_reproduces_prompt_sizes_without_approval(self):
+        script = SCRIPT.with_name("edits.py")
+        self.run_script(0, script)
+        report = load(self.out / "report.json")
+        self.assertEqual(len(report), 8)
+        for short, expected in [(False, (16861, 5587)), (True, (17521, 2222))]:
+            group = [r for r in report.values() if r["only"] == short]
+            self.assertEqual(len(group), 4)
+            self.assertEqual(
+                (sum(r["input_chars"] for r in group), sum(r["output_chars"] for r in group)), expected
+            )
+            for row in group:
+                self.assertTrue(row["exact"])
+                review = self.out / row["review"]
+                self.assertTrue(review.is_file())
+                form = load(review.with_name("decisions.json"))
+                self.assertTrue(all(v == "pending" for v in form["decisions"].values()))
+                self.assertFalse(form["manual_checked"])
+        self.assertFalse(list(self.out.rglob("*approved*")))
+        self.assertIn("60.2%", (self.out / "index.html").read_text(encoding="utf8"))
+        self.run_script(2, script)
+
     def test_independent_quality_report_uses_both_denominators(self):
         script = SCRIPT.with_name("compare.py")
         self.run_script(0, script)
