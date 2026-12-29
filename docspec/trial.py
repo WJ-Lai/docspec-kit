@@ -85,7 +85,7 @@ def _run_case(pack, c):
     rules = lint.for_format(pipeline.select(pack, c["template"]), fmt)
     names = {r["id"]: _name(r) for r in rules}
     known = {bad.strip()}
-    if c["kind"] == "xml_children":
+    if c["kind"] in probes.STRUCTURAL:
         # A parent used to configure this probe is still the same sample
         # when placed inside a different topic or section.
         known.add(target.strip())
@@ -120,7 +120,7 @@ def _run_case(pack, c):
         pos = offsets[hit["line"] - 1] + hit["column"] - 1
         repaired = (
             _repaired_parent(c, hit, rules)
-            if c["kind"] == "xml_children"
+            if c["kind"] in probes.STRUCTURAL
             else _change_only_at_hit(bad, good, pos, hit, c["kind"], start + len(target))
         )
         if not repaired:

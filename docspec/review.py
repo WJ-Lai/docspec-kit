@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import bounds
+from . import bounds, probes
 from .common import clean_dir, digest, get_json, json_text, read, require, save
 from .lint import compare, for_format
 from .provenance import verify_draft
@@ -260,12 +260,12 @@ def apply(
             return {
                 (h["id"], h["line"], h["column"])
                 for h in report["new"]
-                if h.get("probe") == "xml_children"
+                if h.get("probe") in probes.STRUCTURAL
             }
 
         points = child_points(final)
         if points and points & child_points(compare(snapshot, result, rules, fmt)):
-            raise ValueError("部分批准后出现新的子元素顺序提醒，请按组合稿重新评审")
+            raise ValueError("部分批准后出现新的子元素提醒，请按组合稿重新评审")
     problems = [
         f"{item['id']} 第 {item['line']} 行 {item['message']}"
         for item in final["new"]

@@ -241,4 +241,4 @@ details{border-top:1px solid #ccdad8;padding-top:20px;font-size:15px}summary{cur
 <article><i>02</i><div><h2>用另外四组例子试跑　SCORE</h2><p>特意漏掉了 TB。看看工具如何指出漏报，并区分新问题和历史问题。</p></div><a href="trial/trial.html">查看试跑</a></article>
 <article><i>03</i><div><h2>逐处决定是否采用</h2><p>新增行已按规范修订。末句还有一处越界润色，试着只批准新行、拒绝末句。</p></div><a href="review/review.html">开始评审</a></article>
 <details><summary>如何导出批准后的副本</summary><p>本例不会替你批准任何改动。确认后将审批单下载到本演示目录，保留文件名 decisions.approved.json。在软件目录运行下面的命令，将 DEMO 替换为演示目录路径。</p>
-<code>python3 docspec.py apply DEMO DEMO/original.md DEMO/review DEMO/approved.md --template guide --decisions DEMO/decisions.approved.json</code></details></main></html>"""
+<code>python3 docspec.py apply "DEMO" "DEMO/original.md" "DEMO/review" "DEMO/approved.md" --template guide --decisions "DEMO/decisions.approved.json"</code></details></main></html>"""

@@ -10,7 +10,9 @@ from html.entities import html5
 
 from .common import require
 
+STRUCTURAL = ("xml_children", "xml_required")
 _FIELDS = {
+    "xml_required": {"tag", "one_of"},
     "xml_children": {"tag", "sequence", "allow_more"},
     "quantity_group": {"min_digits"},
     "unit_gap": {"units"},
@@ -26,8 +28,8 @@ def validate(op):
     kind = op.get("kind") if isinstance(op, dict) else None
     require(isinstance(kind, str) and kind in _FIELDS, "未知 probe 类型")
     require(set(op) == {"kind"} | _FIELDS[kind], f"{kind} 的 probe 字段不匹配")
-    if kind == "xml_children":
-        names = op["sequence"]
+    if kind in STRUCTURAL:
+        names = op["sequence"] if kind == "xml_children" else op["one_of"]
         require(
             isinstance(names, list)
             and 1 <= len(names) <= 16
@@ -35,8 +37,12 @@ def validate(op):
                 isinstance(s, str) and re.fullmatch(r"[^\W\d][\w.\-]{0,79}", s)
                 for s in [op["tag"], *names]
             )
-            and type(op["allow_more"]) is bool,
-            "xml_children 需指定父元素、1 至 16 个子元素局部名称及 allow_more 布尔值",
+            and (
+                type(op["allow_more"]) is bool
+                if kind == "xml_children"
+                else len(names) == len(set(names))
+            ),
+            f"{kind} 需指定父元素、1 至 16 个子元素局部名称。顺序检查须声明 allow_more 布尔值，必需元素不能重复",
         )
     if kind == "unit_gap":
         units = op["units"]

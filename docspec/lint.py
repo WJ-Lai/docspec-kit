@@ -19,6 +19,23 @@ _OPTIONS = {
     "manual": {"when", "probe", "xml_in"},
 }
 
+_CONDITIONAL_PARENTS = {
+    "table": {
+        "table",
+        "thead",
+        "tbody",
+        "tfoot",
+        "row",
+        "tgroup",
+        "entry",
+        "simpletable",
+        "tr",
+        "td",
+        "th",
+    },
+    "figure": {"fig", "figure", "image", "figcaption"},
+}
+
 
 def _word(value):
     return isinstance(value, str) and bool(re.fullmatch(r"[^\s\0]+", value))
@@ -39,15 +56,19 @@ def validate_check(check: dict) -> None:
     ):
         raise ValueError("manual 的 when 仅支持 always、table、figure、parameter")
     if kind == "manual" and "probe" in check:
-        if check.get("when", "always") != "always":
-            raise ValueError("局部检查不能附加全文 when 过滤条件")
-        probes.validate(check["probe"])
+        probe = check["probe"]
+        probes.validate(probe)
+        when = check.get("when", "always")
+        if when != "always" and not (
+            probe["kind"] in probes.STRUCTURAL and probe["tag"] in _CONDITIONAL_PARENTS.get(when, ())
+        ):
+            raise ValueError("局部检查不能附加无关的 when 过滤条件")
     if "xml_in" in check:
         tags = check["xml_in"]
         if kind == "manual" and check.get("probe", {}).get("kind") in (
             None,
             "heading_end",
-            "xml_children",
+            *probes.STRUCTURAL,
         ):
             raise ValueError("xml_in 仅用于正文局部提醒或字面禁词")
         if not (
@@ -219,6 +240,8 @@ class _Scan:
         self.captions = {}
         self.attributes = []
         self.child_rules = defaultdict(list)
+        self.wanted = defaultdict(set)
+        self.present = set()
         self.findings = []
         self.failed = False
         for rule in rules:
@@ -227,8 +250,10 @@ class _Scan:
             self.scoped |= "xml_in" in check
             if check["kind"] == "xml_attr":
                 self.attributes.append(rule)
-            elif check.get("probe", {}).get("kind") == "xml_children":
-                self.child_rules[check["probe"]["tag"]].append(rule)
+            elif check.get("probe", {}).get("kind") in probes.STRUCTURAL:
+                probe = check["probe"]
+                self.child_rules[probe["tag"]].append(rule)
+                self.wanted[probe["tag"]].update(probe.get("one_of", ()))
             elif "probe" in check:
                 self.advisory.append((rule, check["probe"]))
             elif check["kind"] != "manual":
@@ -342,14 +367,34 @@ def same_xml_parent(before, after, tag):
         return False
 
 
-def _check_children(scan, tag, start, children, node_id):
+def _check_children(scan, tag, start, children, node_id, seen):
     """One warning per parent and rule. A text node never becomes a child tag."""
     for rule in scan.child_rules[tag]:
         probe = rule["check"]["probe"]
+        scan.present.add(rule["id"])
+        parent = {"line": start[0], "column": start[1], "tag": tag, "id": node_id}
+        if probe["kind"] == "xml_required":
+            if seen.isdisjoint(probe["one_of"]):
+                issue = f"<{tag}> 缺少必需的直接子元素"
+                scan.add(rule, start, (start[0], start[1] + len(tag)), issue, issue)
+                choices = "、".join(f"<{n}>" for n in probe["one_of"])
+                scan.findings[-1][0].update(
+                    probe="xml_required",
+                    severity="warning",
+                    xml_parent=parent,
+                    suggestion=f"请核对 <{tag}> 的直接子元素是否至少包含以下一种，{choices}",
+                )
+            continue
         expected = probe["sequence"]
         for i, name in enumerate(expected):
             if i == len(children) or children[i][0] != name:
                 location, anchor = start, tag
+                if (
+                    not probe["allow_more"]
+                    and len(children) == len(expected) + 1
+                    and [v for v, _ in children[i + 1 :]] == expected[i:]
+                ):
+                    anchor, location = children[i]
                 break
         else:
             if probe["allow_more"] or len(children) == len(expected):
@@ -366,7 +411,7 @@ def _check_children(scan, tag, start, children, node_id):
             probe="xml_children",
             severity="warning",
             suggestion=f"请核对 <{tag}> 的直接子元素是否{condition} {desired}",
-            xml_parent={"line": start[0], "column": start[1], "tag": tag, "id": node_id},
+            xml_parent=parent,
         )
 
 
@@ -404,13 +449,17 @@ def _xml(source, scan):
         nonlocal caption, heading, protected
         tag = name.split("}")[-1]
         if scan.child_rules:
-            # No configured sequence exceeds 16 names. Keep just one extra
-            # coordinate so a long table does not require storing every row.
-            if frames and frames[-1] and len(frames[-1][1]) < 17:
-                frames[-1][1].append((tag, at()))
+            # One surplus plus an overflow marker beyond the longest sequence.
+            # Track presence separately so a matching late child still counts.
+            if frames and frames[-1]:
+                _, kids, _, seen = frames[-1]
+                if len(kids) < 18:
+                    kids.append((tag, at()))
+                if tag in scan.wanted[path[-1]]:
+                    seen.add(tag)
             if tag in scan.child_rules:
                 ident = next((v for k, v in attributes.items() if k.split("}")[-1] == "id"), None)
-                frames.append((at(), [], ident))
+                frames.append((at(), [], ident, set()))
             else:
                 frames.append(None)
         for rule in scan.attributes:
@@ -652,6 +701,8 @@ def compare(before: str, after: str, rules: list[dict], fmt: str = "md") -> dict
         for r in rules
         if current.failed
         or old.failed
+        or r["id"] in current.present
+        or r["id"] in old.present
         or (r["check"]["kind"] == "manual" and triggered(r["check"], context))
         or (fmt == "md" and r["check"]["kind"] == "xml_attr")
     ]
