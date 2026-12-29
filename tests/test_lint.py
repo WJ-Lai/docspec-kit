@@ -22,6 +22,14 @@ TERM = rule("forbid", term="旧称", severity="warning")
 
 
 class LintTests(unittest.TestCase):
+    def test_markdown_bom_preserves_fence_and_physical_columns(self):
+        text = "\ufeff```sh\r\n4GB\r\n```\r\n大小 8GB。\r\n"
+        hits = self.engine.lint(text, [UNIT])
+        self.assertEqual([(h["line"], h["match"]) for h in hits], [(4, "8GB")])
+        text = "\ufeff表 1 大小为 2GB。"
+        hits = self.engine.lint(text, [UNIT, CAP])
+        self.assertEqual([h["column"] for h in hits], [text.index("2GB") + 1, text.index("。") + 1])
+
     def setUp(self):
         from docspec import lint
 

@@ -11,6 +11,23 @@ from docspec import bounds, review
 
 
 class BoundedReview(unittest.TestCase):
+    def test_initial_bom_never_changes_markdown_scope_or_export_bytes(self):
+        source = "\ufeff| 参数 | 说明 |\r\n| --- | --- |\r\n| A | 旧值 |\r\n"
+        newer = source + "| B | 新值 |\r\n"
+        self.plan(source, newer, table_row_after=3)
+        self.assertEqual(self.export("approve"), newer)
+        source = "\ufeff```sh\r\n4GB\r\n```\r\n大小 8GB。\r\n"
+        self.plan(source, source.replace("8GB", "9GB"), allow_lines="4")
+        self.assertEqual(self.export("approve"), source.replace("8GB", "9GB"))
+
+    def test_partial_move_may_duplicate_an_identifier(self):
+        old = '<p>\n<ph id="s">注意</ph>\n请先备份。\n然后关机。\n</p>'
+        new = '<p>\n请先备份。\n然后关机。\n<ph id="s">注意</ph>\n</p>'
+        self.plan(old, new, "xml")
+        with self.assertRaisesRegex(ValueError, "结构"):
+            self.export("reject", "approve")
+        self.assertEqual(self.export("approve", "approve"), new)
+
     def test_approval_cannot_merge_a_protected_blank_line_into_crlf(self):
         self.plan("a\n\nb\n", "A\rX\nb\n", allow_lines="1")
         with self.assertRaisesRegex(ValueError, "行"):
