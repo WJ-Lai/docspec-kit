@@ -165,6 +165,13 @@ def main(argv=None):
         from . import bench
 
         command("demo", "用纯虚构材料生成完整演示", lambda a: demo(a.work))
+
+        def preview(args):
+            from .preview import create
+
+            create(args.work)
+
+        command("preview", "一键演练试跑、表格增行和逐项审批", preview)
         command("init", "建立新的私有资料工作区", lambda a: pipe.init(a.work))
         command("quick", "为早期工作区增加原文模式入口", lambda a: pipe.quick(a.work))
         p = command(
@@ -178,6 +185,9 @@ def main(argv=None):
         p.add_argument("--approve", required=True)
         bench.register(sub)
 
+    from . import trial
+
+    trial.register(command)
     command("list", "列出可选模板键", lambda a: print("\n".join(pipe.load_pack(a.work)["templates"])))
     p = command(
         "rules",

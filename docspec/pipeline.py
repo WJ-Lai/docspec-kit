@@ -431,6 +431,7 @@ def write_skill(dest, pack):
         "pipeline",
         "prompts",
         "review",
+        "trial",
         "driver",
         "provenance",
     )
