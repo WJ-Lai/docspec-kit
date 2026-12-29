@@ -19,12 +19,16 @@ python3 docspec.py prepare ../work
 **方式二，调用已配置的 dsh。** 请先核对当前 [dsh headless](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md) 版本和路由，确认所用 DeepSeek 服务、插件、文件访问、日志与会话留存符合所在环境要求。可先用虚构材料核验。确认后运行下面的命令。未配置或内部版本不兼容时可选方式一。
 
 ```sh
-python3 docspec.py dsh-extract ../work --confirm-route
+python3 docspec.py dsh-extract ../work --confirm-route --no-title
 ```
 
 运行器通过标准输入把任务交给 `dsh headless --permission-mode read-only --approval-policy never -`。每次使用独立临时工作目录。默认单次 600 秒，可用 `--timeout` 调整。发生错误会停止，已存在且可解析的 JSON 保留，修复后可续跑。**dsh 继承当前用户配置，可能在 DSH_HOME 保留会话和索引。** 临时目录和只读参数无法阻止外联、插件访问或服务端留存。`--confirm-route` 只表示操作者已核实授权，工具不验证真实路由。不要在参数或规范中填写密钥。
 
 可先核对 `dsh --version` 和 `dsh headless --help`。在测试到的 0.3.0-rc.2 上这与 [官方 headless 用法](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md) 的 `dsh --profile headless --help` 输出一致。其他实现或版本可能不同。需要当前内部配置支持 `read-only` 权限预设。失败时不要放宽权限，使用第一种方式即可。
+
+**先确认会话标题如何生成。** [dsh 的会话标题插件](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/session-title/README.md)可能另发一次含资料的请求。在本机 0.3.0-rc.2 客户端与离线模拟服务的对照里，默认配置有两次额外请求，分别含两篇范文的完整提炼提示。启用 `--no-title` 后本次未见这两次请求。两组的临时 `DSH_HOME/storages` 内仍能找到全部七份已完成任务的完整提示。
+
+`--no-title` 是可选参数，在 `headless` 后增加 `--patch 临时文件`，只在当前进程禁用 `session-title-llm`，不写用户配置、不改变模型和权限。若调用失败，程序会停止。不要未经核对就去掉参数重试。它不能禁用其他插件、网络或客户端缓存。实际内网版本、会话策略和路由需独立确认。
 
 ## 检查提案
 
@@ -82,4 +86,4 @@ python3 docspec.py list ../work
 
 完整保留 `../work/pack/docspec-writing/` 即可搬到另一个获准的环境。独立包包含核准的条文短引、范文摘要、来源定位和支持脚本。原始规范不随包整份复制。独立包不会联网查询原始规范是否更新，换版时请主动替换旧包。只用构建器时可继续传入原工作区进行来源复验。
 
-日常写作见 [review.md](review.md)。已有任务提示时，如确认路由，可运行 `python3 docspec.py dsh-run ../case/task.txt ../case/answer.json --confirm-route`，核对原始答复后再执行 unpack。程序的退出码 0 表示命令执行完成。1 表示 check 发现新增错误，或 trial 的独立样例有待复核。2 表示输入、审批或调用失败。有待决事项时 unpack 会成功生成讨论稿，不能把它送审。
+日常写作见 [review.md](review.md)。已有任务提示时，如确认路由，可运行 `python3 docspec.py dsh-run ../case/task.txt ../case/answer.json --confirm-route --no-title`，核对原始答复后再执行 unpack。程序的退出码 0 表示命令执行完成。1 表示 check 发现新增错误，或 trial 的独立样例有待复核。2 表示输入、审批或调用失败。有待决事项时 unpack 会成功生成讨论稿，不能把它送审。

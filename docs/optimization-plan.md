@@ -16,6 +16,7 @@
 - [Vale 的作用域](https://vale.sh/features/markup)与 [textlint 的规则接口](https://textlint.org/docs/rule/)区分正文和结构。[zhlint](https://github.com/zhlint-project/zhlint)提供中文排版检查。现有交付约束是可携带的标准库工具，先保留现有 XML 解析和 Markdown 子集，按文内位置保护代码与标识符，公开限制。不能声称支持完整 [CommonMark](https://spec.commonmark.org/0.31.2/)。
 - [GitLab 的 Vale 测试](https://docs.gitlab.com/development/documentation/testing/vale/)将提醒与阻断错误分级。[reviewdog](https://github.com/reviewdog/reviewdog#filter-mode)把检查发现与补丁对齐。保留原有新旧文各查一次及位置映射，新增不完全覆盖检查只给警告，不替代人工复核。只在明确的例外或可靠的语法边界处避让。
 - [Oxygen 的 DITA 自定义规则](https://www.oxygenxml.com/events/2020/BusinessRulesDITA.pdf)展示 XML 业务规则与结构校验的分工。支持局部结构保护，不推断 IDP 的 DTD、Schema、复用关系或自动编号。
+- [LLM Wiki 的原始设想](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)适合长期维护跨来源说明和冲突线索。若已有 Wiki，可以把它当成查找出处的入口，仍须核对当前生效的正式条款。单次改稿可以直接读取原文。保留指定行、表格列数和批准内容的要求由本地程序复查。本项目没有对照运行真实 LLM Wiki，不能判断相对写作效果。
 
 ## 输入、输出、边界
 
