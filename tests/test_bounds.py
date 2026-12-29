@@ -11,6 +11,76 @@ from docspec import bounds, review
 
 
 class BoundedReview(unittest.TestCase):
+    def test_optional_indent_uses_xml_opening_line_even_for_multiline_anchor(self):
+        old = '\ufeff<table xmlns="urn:doc"><tbody>\r\n\t <row>\r\n  <entry>甲</entry>\r\n </row>\r\n</tbody></table>'
+
+        def insert(prefix):
+            return old.replace(
+                "</tbody>", prefix + "<row>\r\n   <entry>乙</entry>\r\n</row>\r\n</tbody>"
+            )
+
+        self.plan(old, insert("  "), "xml", table_row_after=4)
+        self.assertEqual(self.export("approve"), insert("  "))
+        for prefix in ("", " ", "  ", "         ", " \t"):
+            p = self.plan(old, insert(prefix), "xml", table_row_after=4, keep_row_indent=True)
+            self.assertIn("缩进", p["changes"][0]["outside"])
+            with self.assertRaisesRegex(ValueError, "缩进"):
+                self.export("approve")
+            self.assertEqual(self.export("reject"), old)
+        self.plan(old, insert("\t "), "xml", table_row_after=4, keep_row_indent=True)
+        self.assertEqual(self.export("approve"), insert("\t "))
+
+    def test_indentation_only_for_scoped_xml_additions_and_exact_authorization(self):
+        s = "<table>\n  <row><entry>A</entry></row>\n</table>"
+        for fmt, opts in [("xml", {}), ("xml", dict(insert_after=2)), ("md", dict(table_row_after=2))]:
+            with self.assertRaises(ValueError):
+                bounds.make(s, fmt, keep_row_indent=True, **opts)
+        with self.assertRaises(ValueError):
+            bounds.make(s, "xml", table_row_after=2, keep_row_indent=1)
+        g = bounds.make(s, "xml", table_row_after=2, keep_row_indent=True)
+        self.assertIn("缩进", bounds.describe(g))
+        with self.assertRaisesRegex(ValueError, "缩进"):
+            bounds.assemble(s, "xml", g, [{"line": 2, "text": " <row><entry>B</entry></row>"}])
+        exact = bounds.assemble(s, "xml", g, [{"line": 2, "text": "  <row><entry>B</entry></row>"}])
+        self.assertEqual(exact, s.replace("</table>", "  <row><entry>B</entry></row>\n</table>"))
+        plan = self.plan(s, exact, "xml", table_row_after=2, keep_row_indent=True)
+        self.assertEqual(plan["guard"], g)
+        del plan["guard"]["keep_row_indent"]
+        dump(self.folder / "changes.json", plan)
+        with self.assertRaises(ValueError):
+            self.export("approve")
+
+    def test_design_flag_included_in_standalone_build(self):
+        work = self.root / "demo"
+        invoke("demo", work)
+        kit = work / "pack/docspec-writing"
+        script = kit / "scripts/docspec.py"
+        original = self.root / "before.xml"
+        original.write_text("<table>\n <row><entry>A</entry></row>\n</table>", encoding="utf-8")
+        out = self.root / "task"
+        invoke(
+            "design",
+            kit,
+            "--template",
+            "guide",
+            "--original",
+            original,
+            "--facts",
+            original,
+            "--task",
+            "新增归档行",
+            "--table-row-after",
+            "2",
+            "--keep-row-indent",
+            "--edits-only",
+            "--out",
+            out,
+            script=script,
+        )
+        self.assertIn("缩进", out.read_text(encoding="utf-8"))
+        info = json.loads((self.root / "task.task.json").read_bytes())
+        self.assertTrue(info["guard"]["keep_row_indent"])
+
     def test_initial_bom_never_changes_markdown_scope_or_export_bytes(self):
         source = "\ufeff| 参数 | 说明 |\r\n| --- | --- |\r\n| A | 旧值 |\r\n"
         newer = source + "| B | 新值 |\r\n"
