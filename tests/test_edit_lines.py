@@ -15,6 +15,10 @@ def entry(line, text):
 
 
 class LocalAssembly(unittest.TestCase):
+    def test_bom_by_itself_is_not_a_document(self):
+        with self.assertRaises(ValueError):
+            self.run_edits("\ufeff", [entry(1, "新")], allow_lines="1")
+
     def test_unicode_separators_do_not_renumber_physical_lines(self):
         from docspec import review
 
