@@ -43,7 +43,7 @@ class TourTests(unittest.TestCase):
         self.assertNotIn(str(self.temp), page)
         self.assertNotIn("<script", page)
         links = re.findall(r'href="([^"]+)"', page)
-        for folder in ("quickstart", "xml", "accuracy", "edits"):
+        for folder in ("quickstart", "xml", "accuracy", "edits", "audit"):
             self.assertIn(folder + "/index.html", links)
         for link in links:
             p = self.out / link
