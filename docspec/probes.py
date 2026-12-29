@@ -11,6 +11,7 @@ from html.entities import html5
 from .common import require
 
 _FIELDS = {
+    "xml_children": {"tag", "sequence", "allow_more"},
     "quantity_group": {"min_digits"},
     "unit_gap": {"units"},
     "heading_end": {"marks"},
@@ -25,6 +26,18 @@ def validate(op):
     kind = op.get("kind") if isinstance(op, dict) else None
     require(isinstance(kind, str) and kind in _FIELDS, "未知 probe 类型")
     require(set(op) == {"kind"} | _FIELDS[kind], f"{kind} 的 probe 字段不匹配")
+    if kind == "xml_children":
+        names = op["sequence"]
+        require(
+            isinstance(names, list)
+            and 1 <= len(names) <= 16
+            and all(
+                isinstance(s, str) and re.fullmatch(r"[^\W\d][\w.\-]{0,79}", s)
+                for s in [op["tag"], *names]
+            )
+            and type(op["allow_more"]) is bool,
+            "xml_children 需指定父元素、1 至 16 个子元素局部名称及 allow_more 布尔值",
+        )
     if kind == "unit_gap":
         units = op["units"]
         require(

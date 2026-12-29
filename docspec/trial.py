@@ -21,13 +21,28 @@ def _name(rule):
     return op.get("probe", op)["kind"]
 
 
-def _change_only_at_hit(bad, good, pos, hit, kind, limit):
+def _change_only_at_hit(bad, good, pos, hit, kind, limit, start):
     """Count a hit only if the matched source is completely inside the target.
 
     Decline to score discontinuous mixed text or entity expansions, where the
     raw XML offset alone is insufficient to reconstruct the source range.
     """
     value = hit["match"]
+    if kind == "xml_children":
+        parent = hit["xml_parent"]
+        line = bad.count("\n", 0, start) + 1
+        col = start - bad.rfind("\n", 0, start)
+        head, tail = bad[:start], bad[limit:]
+        if (
+            (line, col) != (parent["line"], parent["column"])
+            or len(good) <= len(head) + len(tail)
+            or not good.startswith(head)
+            or not good.endswith(tail)
+        ):
+            return False
+        return lint.same_xml_parent(
+            bad[start:limit], good[start : len(good) - len(tail)], parent["tag"]
+        )
     if kind == "xml_attr":
         tag = re.match(r"""<(?:[^'"><]|"[^"]*"|'[^']*')+>""", bad[pos:])
         if not tag:
@@ -60,8 +75,13 @@ def _run_case(pack, c):
             review._validate(value, fmt)
     rules = lint.for_format(pipeline.select(pack, c["template"]), fmt)
     names = {r["id"]: _name(r) for r in rules}
+    known = {bad.strip()}
+    if c["kind"] == "xml_children":
+        # A parent used to configure this probe is still the same sample
+        # when placed inside a different topic or section.
+        known.add(target.strip())
     reused = any(
-        _lf(x["bad"]).strip() == bad.strip()
+        _lf(x["bad"]).strip() in known
         for rule in pack["rules"]
         for x in rule.get("examples", [])
         if x["format"] == fmt
@@ -89,7 +109,7 @@ def _run_case(pack, c):
     elif len(target_hits) == 1:
         hit = target_hits[0]
         pos = offsets[hit["line"] - 1] + hit["column"] - 1
-        if not _change_only_at_hit(bad, good, pos, hit, c["kind"], start + len(target)):
+        if not _change_only_at_hit(bad, good, pos, hit, c["kind"], start + len(target), start):
             issues.append("目标未完整覆盖命中，或两稿差异不止此处预期修正")
     if len(found) > len(target_hits) or len(target_hits) > 1:
         issues.append("错误稿另有新增或重复提醒")

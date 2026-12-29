@@ -254,6 +254,18 @@ def apply(
             bounds.signature(result) == bounds.signature(original), "所选改动更改了受保护的 XML 结构"
         )
     final = compare(original, result, rules, fmt)
+    if fmt == "xml" and result not in (original, snapshot):
+        # Do not silently accept a new advisory caused by combining choices.
+        def child_points(report):
+            return {
+                (h["id"], h["line"], h["column"])
+                for h in report["new"]
+                if h.get("probe") == "xml_children"
+            }
+
+        points = child_points(final)
+        if points and points & child_points(compare(snapshot, result, rules, fmt)):
+            raise ValueError("部分批准后出现新的子元素顺序提醒，请按组合稿重新评审")
     problems = [
         f"{item['id']} 第 {item['line']} 行 {item['message']}"
         for item in final["new"]

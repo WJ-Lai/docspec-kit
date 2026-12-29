@@ -5,6 +5,7 @@ import string
 from bisect import bisect_right
 from collections import defaultdict
 from difflib import SequenceMatcher
+from xml.etree import ElementTree
 from xml.parsers import expat
 
 from . import probes
@@ -43,7 +44,11 @@ def validate_check(check: dict) -> None:
         probes.validate(check["probe"])
     if "xml_in" in check:
         tags = check["xml_in"]
-        if kind == "manual" and check.get("probe", {}).get("kind") in (None, "heading_end"):
+        if kind == "manual" and check.get("probe", {}).get("kind") in (
+            None,
+            "heading_end",
+            "xml_children",
+        ):
             raise ValueError("xml_in 仅用于正文局部提醒或字面禁词")
         if not (
             isinstance(tags, list)
@@ -213,6 +218,7 @@ class _Scan:
         self.advisory = []
         self.captions = {}
         self.attributes = []
+        self.child_rules = defaultdict(list)
         self.findings = []
         self.failed = False
         for rule in rules:
@@ -221,6 +227,8 @@ class _Scan:
             self.scoped |= "xml_in" in check
             if check["kind"] == "xml_attr":
                 self.attributes.append(rule)
+            elif check.get("probe", {}).get("kind") == "xml_children":
+                self.child_rules[check["probe"]["tag"]].append(rule)
             elif "probe" in check:
                 self.advisory.append((rule, check["probe"]))
             elif check["kind"] != "manual":
@@ -315,9 +323,57 @@ class _Scan:
                     self.captions[id(self.findings[-1][0])] = plain
 
 
+def same_xml_parent(before, after, tag):
+    """Require an independently parseable, retained element in each example."""
+
+    def parent(text):
+        builder = ElementTree.TreeBuilder(insert_comments=True, insert_pis=True)
+        node = ElementTree.fromstring(
+            "<example>" + text + "</example>", parser=ElementTree.XMLParser(target=builder)
+        )
+        if len(node) != 1 or node.text or node[0].tail or not isinstance(node[0].tag, str):
+            return None
+        return node[0].tag, node[0].attrib
+
+    try:
+        original = parent(before)
+        return original is not None and original[0].split("}")[-1] == tag and original == parent(after)
+    except ElementTree.ParseError:
+        return False
+
+
+def _check_children(scan, tag, start, children):
+    """One warning per parent and rule. A text node never becomes a child tag."""
+    for rule in scan.child_rules[tag]:
+        probe = rule["check"]["probe"]
+        expected = probe["sequence"]
+        for i, name in enumerate(expected):
+            if i == len(children) or children[i][0] != name:
+                location, anchor = start, tag
+                break
+        else:
+            if probe["allow_more"] or len(children) == len(expected):
+                continue
+            i = len(expected)
+            anchor, location = children[i]
+        actual = f"<{children[i][0]}>" if i < len(children) else "缺失"
+        difference = f"<{tag}> 的第 {i + 1} 个直接子元素为{actual}"
+        condition = "开头依次是" if probe["allow_more"] else "仅按顺序包含"
+        desired = "、".join(f"<{name}>" for name in expected)
+        line, col = location
+        scan.add(rule, location, (line, col + len(anchor)), difference, difference)
+        scan.findings[-1][0].update(
+            probe="xml_children",
+            severity="warning",
+            suggestion=f"请核对 <{tag}> 的直接子元素是否{condition} {desired}",
+            xml_parent={"line": start[0], "column": start[1], "tag": tag},
+        )
+
+
 def _xml(source, scan):
     parser = expat.ParserCreate(namespace_separator="}")
     path = []
+    frames = []
     chunks = []
     local = []
     caption = heading = protected = 0
@@ -347,6 +403,12 @@ def _xml(source, scan):
     def start(name, attributes):
         nonlocal caption, heading, protected
         tag = name.split("}")[-1]
+        if scan.child_rules:
+            # No configured sequence exceeds 16 names. Keep just one extra
+            # coordinate so a long table does not require storing every row.
+            if frames and frames[-1] and len(frames[-1][1]) < 17:
+                frames[-1][1].append((tag, at()))
+            frames.append((at(), []) if tag in scan.child_rules else None)
         for rule in scan.attributes:
             check = rule["check"]
             if check["tag"] == tag and not any(
@@ -379,6 +441,10 @@ def _xml(source, scan):
         nonlocal caption, heading, protected
         depth = len(path)
         tag = path[-1]
+        if frames:
+            frame = frames.pop()
+            if frame:
+                _check_children(scan, tag, *frame)
         if protected:
             if depth == protected:
                 protected = 0

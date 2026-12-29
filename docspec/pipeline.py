@@ -240,7 +240,7 @@ def collect(work):
 
 def verify_examples(rule, ref):
     """Require a runnable pair for every declared format of a partial probe."""
-    from .lint import lint
+    from .lint import lint, same_xml_parent
 
     if "probe" not in rule["check"]:
         require("examples" not in rule, f"{ref} 仅带 probe 的规则可写 examples")
@@ -263,6 +263,13 @@ def verify_examples(rule, ref):
             len(bad) == 1 and bad[0]["id"] == rule["id"] and not good,
             label + " 未通过。bad 应仅命中一次，good 不应报警，XML 必须可解析",
         )
+        if bad[0].get("probe") == "xml_children":
+            where = bad[0]["xml_parent"]
+            require(
+                where["line"] == where["column"] == 1
+                and same_xml_parent(row["bad"], row["good"], where["tag"]),
+                label + " 请提供能独立解析的完整父元素正误例，保留父元素名与属性",
+            )
         covered.add(fmt)
     require(covered == set(rule["formats"]), f"{ref} examples 必须覆盖该规则的每种格式")
 
@@ -353,6 +360,7 @@ def compile_review(proposal, manifest, chunks):
                 and formats
                 and set(formats) <= {"md", "xml"}
                 and (check["kind"] != "xml_attr" or formats == ["xml"])
+                and (check.get("probe", {}).get("kind") != "xml_children" or formats == ["xml"])
                 and ("xml_in" not in check or formats == ["xml"]),
                 f"{ref} 格式范围错误",
             )
@@ -365,8 +373,17 @@ def compile_review(proposal, manifest, chunks):
             rules.append(rule)
     require(rules, "尚未提取可供核对的规则")
     spacing = {}
+    children = set()
     for rule in rules:
         op = rule["check"].get("probe", rule["check"])
+        if op["kind"] == "xml_children":
+            for template in templates if rule["templates"] == ["*"] else rule["templates"]:
+                key = (template, op["tag"])
+                require(
+                    key not in children,
+                    f"{template} <{op['tag']}> 子元素顺序冲突或重复，请核对来源和适用范围",
+                )
+                children.add(key)
         if op["kind"] not in ("unit_space", "unit_gap"):
             continue
         for template in templates if rule["templates"] == ["*"] else rule["templates"]:
