@@ -300,6 +300,7 @@ class Preview(unittest.TestCase):
             self.assertTrue((w / "index.html").is_file())
             self.assertIn("review/review.html", (w / "index.html").read_text(encoding="utf8"))
             result = get_json(w / "trial/trial.json")
+            self.assertEqual(result["control_summary"], dict(total=2, uncovered=0, alerts=0, flagged=0))
             self.assertGreater(result["passed"], 0)
             self.assertLess(result["passed"], len(result["cases"]))
             review = get_json(w / "review/changes.json")
