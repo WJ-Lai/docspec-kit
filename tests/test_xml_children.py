@@ -30,6 +30,70 @@ def proposal(**overrides):
 
 
 class Children(unittest.TestCase):
+    def test_partial_move_can_change_the_parent_of_an_old_extra(self):
+        old = (
+            '<r>\n<fig id="A">\n<title/><image/>\n<!-- left -->\n<extra/>\n'
+            '<!-- right -->\n</fig><fig id="B"><title/><image/>\n</fig>\n</r>'
+        )
+        proposed = (
+            '<r>\n<fig id="A">\n<title/><image/>\n</fig><fig id="B"><title/><image id="next"/>\n'
+            "<!-- left -->\n<!-- right -->\n</fig>\n</r>"
+        )
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "review"
+            review.review(old, proposed, [rule()], "xml", folder)
+            path = folder / "decisions.json"
+            form = json.loads(path.read_bytes())
+            self.assertEqual(len(form["decisions"]), 3)
+            form["manual_checked"] = True
+            form["decisions"] = dict(zip(form["decisions"], ("approve", "reject", "approve")))
+            path.write_text(json.dumps(form), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "重新"):
+                review.apply(old, [rule()], folder)
+
+    def test_identity_of_parent_must_also_match(self):
+        before = '<r>\n<fig id="A">\n<title/><image/>\n<extra/>\n</fig>\n</r>'
+        for candidate in [
+            before.replace('"A"', '"B"'),
+            before.replace("<extra/>", "</fig>\n<fig><title/><image/>\n<extra/>"),
+        ]:
+            report = lint.compare(before, candidate, [rule()], "xml")
+            self.assertTrue(report["new"])
+            self.assertFalse(report["historical"])
+        inserted = before.replace("<fig id", "<fig><title/><image/></fig>\n<fig id")
+        report = lint.compare(before, inserted, [rule()], "xml")
+        self.assertTrue(report["historical"])
+        self.assertFalse(report["new"])
+
+    def test_do_not_credit_an_invalid_target_or_changed_outer_terminators(self):
+        pack = compile_items([proposal()])
+
+        def check(**kwargs):
+            return trial._run_case(
+                pack, dict(id="trial", format="xml", template="1", kind="xml_children", **kwargs)
+            )["pass"]
+
+        bad = "<fig><fig><x/></fig></fig>"
+        self.assertFalse(
+            check(before="<fig><x/></fig>", bad=bad, target=bad, good="<fig><x/><image/></fig>")
+        )
+        self.assertFalse(
+            check(
+                before="",
+                bad="<r>\r\n<fig/>\r\n</r>",
+                target="<fig/>",
+                good="<r>\n<fig><title/><image/></fig>\n</r>",
+            )
+        )
+        self.assertTrue(
+            check(
+                before="",
+                bad="<r>\r\n<fig/>\r\n</r>",
+                target="<fig/>",
+                good="<r>\r\n<fig><title/><image/></fig>\r\n</r>",
+            )
+        )
+
     def test_children_not_descendants_and_no_ad_hoc_approval(self):
         self.assertFalse(hits("<fig><title/><image/></fig>"))
         for bad in (
