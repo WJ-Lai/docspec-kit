@@ -1,0 +1,199 @@
+"""Counterexamples for advisory checks. The examples are artificial."""
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_builder import RULE, TEMPLATE, dump, invoke
+
+from docspec import lint, pipeline
+
+
+def advice(probe, label=None):
+    return dict(
+        RULE,
+        id=label or probe["kind"],
+        text="核对本条",
+        check=dict(kind="manual", probe=probe),
+    )
+
+
+NUMBER = advice(dict(kind="quantity_group", min_digits=5))
+UNIT = advice(dict(kind="unit_gap", units=["GB", "MB", "ms", "s", "KiB"]))
+HEADING = advice(dict(kind="heading_end", marks="。；：，"))
+TIME = advice(dict(kind="time_colon"))
+DROP = advice(dict(kind="drop_multiple"))
+PUNCT = advice(dict(kind="ascii_punct", marks=",;:"))
+FIXTURE = dict(format="md", bad="上限为 5GB。", good="上限为 5 GB，命令 `x=5GB`。")
+
+
+def matches(source, *rules, fmt="md"):
+    return [x["match"] for x in lint.lint(source, list(rules), fmt)]
+
+
+def compile_items(rules):
+    jobs = [
+        dict(id=str(i), file=f"{i}.md", key=str(i), first=1, last=1, kind=kind)
+        for i, kind in enumerate(("standard", "template"))
+    ]
+    manifest = dict(jobs=jobs, source_sha="s")
+    proposal = dict(items={"0": dict(rules=rules), "1": TEMPLATE}, source_sha="s")
+    return pipeline.compile_review(
+        proposal, manifest, dict.fromkeys(["0", "1"], ("", "安装演示 " + RULE["quote"]))
+    )
+
+
+def rule_for_build(probe=None, examples=None):
+    return dict(
+        RULE,
+        formats=["md"],
+        check=dict(kind="manual", probe=probe or UNIT["check"]["probe"]),
+        examples=[FIXTURE] if examples is None else examples,
+    )
+
+
+class Signals(unittest.TestCase):
+    def test_same_line_id_and_actual_count(self):
+        text = "达到 87492 条，见 [#77320](https://example.org/issues/77320) 及 #32419。"
+        self.assertEqual(matches(text, NUMBER), ["87492"])
+        rows = lint.lint(text, [NUMBER])
+        self.assertEqual(rows[0]["suggestion"], "87,492")
+        self.assertEqual(rows[0]["column"], text.index("87492") + 1)
+        self.assertEqual(rows[0]["severity"], "warning")
+        self.assertEqual(rows[0]["probe"], "quantity_group")
+        self.assertEqual(rows[0]["id"], NUMBER["id"])
+
+    def test_digits_are_not_interchangeable_with_names_and_ports(self):
+        text = (
+            "端口号为 45001。编号 12345。ID: 82944。工单号：71232。"
+            "日期 20250801。服务 abc-82379。访问 10.1.2.3:45112。版本 v8.1.24512。\n"
+            "访问 /opt/jobs/12345/log。型号 ab123456，键 k_812345。正常 4096 个，已设 23,456 条。"
+        )
+        self.assertFalse(matches(text, NUMBER))
+        self.assertEqual(matches("最多 12345 个，同时 20480 行。", NUMBER), ["12345", "20480"])
+        self.assertFalse(matches("上限为 54321 个。", advice(dict(kind="quantity_group", min_digits=6))))
+
+    def test_unit_uses_whole_value_never_a_substring(self):
+        body = (
+            "使用 UTF8MB4、Model-4GB、SKU3GB 或 20GBps。公用 /data/8MB/f 与 https://x.test/7MB。\n"
+            "正文上限为 120MB，另有 1.25GB。超时 20ms。支持 3\u00a0GB 和 4  GB。"
+        )
+        rows = lint.lint(body, [UNIT])
+        self.assertEqual([r["match"] for r in rows], ["120MB", "1.25GB", "20ms"])
+        self.assertEqual([r["suggestion"] for r in rows], ["120 MB", "1.25 GB", "20 ms"])
+        self.assertTrue(all(r["line"] == 2 for r in rows))
+        self.assertEqual(matches("SSLv3，utf8mb4，HostA4s，⾸次为 10s。", UNIT), ["10s"])
+
+    def test_protected_text_keeps_nearby_quantities_visible(self):
+        text = (
+            "`命令 15GB`，批量 49001 条。<kbd>倒计时 20s</kbd> 正文 7MB。\n"
+            "```sh\n记录共 24680 条。2MB\n```\n"
+            "    命令 9GB\n"
+            "      - 分批导入 12500 条，每次 5GB。\n"
+            "说明[总计 28000 个](./12345/issue?out=6GB)。"
+        )
+        self.assertEqual(matches(text, NUMBER, UNIT), ["49001", "7MB", "12500", "5GB", "28000"])
+
+    def test_incremental_probes_retain_manual_duty_and_locations(self):
+        old = "旧上限为 5GB，同机 8 GB。"
+        out = lint.compare(old, "说明\n旧上限为 5GB，同机 8GB。", [UNIT, NUMBER])
+        self.assertEqual(out["manual"], ["unit_gap", "quantity_group"])
+        self.assertEqual([x["match"] for x in out["historical"]], ["5GB"])
+        self.assertEqual([x["match"] for x in out["new"]], ["8GB"])
+        self.assertEqual(lint.compare(old, old, [UNIT])["manual"], ["unit_gap"])
+
+    def test_xml_mixed_text_attributes_entities_and_tails(self):
+        text = (
+            '<d xmlns:f="urn:test"><f:p id="12345">限额 2<b>4</b>GB，正文 25&#48;00 个。'
+            "<codeph>25GB</codeph>等待 2ms。<uicontrol>8MB</uicontrol>"
+            "端口 40000。<xref href='xx'>#95024</xref>新增 18998 条。</f:p></d>"
+        )
+        rows = lint.lint(text, [UNIT, NUMBER], "xml")
+        self.assertEqual([r["match"] for r in rows], ["24GB", "25000", "2ms", "18998"])
+        self.assertEqual([r["column"] for r in rows], [text.index(s)+1 for s in ["2<b>", "25&#", "2ms", "18998"]])
+        self.assertEqual(matches("<d><p>等待 6ms</d>", UNIT, fmt="xml"), [""])
+
+    def test_heading_probes_keep_caption_rules_separate_and_recheck_changes(self):
+        old = "# 客户端：\n## **操作。**\n普通正文。\n## 图 1 示例。\n> ### 说明， ###"
+        self.assertEqual(matches(old, HEADING), ["：", "。", "，"])
+        updated = old.replace("客户端", "服务端")
+        self.assertEqual([x["line"] for x in lint.compare(old, updated, [HEADING])["new"]], [1])
+        xml = "<doc><title>开<b>始</b>。</title><fig><title>插图。</title></fig><p>完成。</p></doc>"
+        self.assertEqual(matches(xml, HEADING, fmt="xml"), ["。"])
+        cap = dict(RULE, id="cap", check={"kind":"caption_end"})
+        self.assertEqual([r["id"] for r in lint.lint(xml, [cap, HEADING], "xml")], ["heading_end","cap"])
+
+    def test_other_partial_rules(self):
+        self.assertEqual(matches("于 09：32 开始，10:04：52 结束。比例 12：35。`10：00`", TIME),
+                         ["09：32", "10:04：52"])
+        self.assertEqual(matches("不是 45：76，时间为 13:52。", TIME), [])
+        self.assertEqual(matches("耗时降低了 2 倍，流量减少三倍。增加了 5 倍。", DROP),
+                         ["降低了 2 倍", "减少三倍"])
+        self.assertEqual(matches("前置条件: 已配置，12:05。", PUNCT), [":"])
+
+    def test_no_pattern_or_unrecognized_scope(self):
+        for spec in [
+            {}, "unit_gap", {"kind": "regex"}, {"kind": "manual"},
+            {"kind": "unit_gap", "units": ["GB", "A.*"]},
+            {"kind": "unit_gap", "units": ["GB", "GB"]},
+            {"kind": "unit_gap", "units": []}, {"kind": "unit_gap"},
+            {"kind": "quantity_group", "min_digits": True},
+            {"kind": "quantity_group", "min_digits": -1},
+            {"kind": "heading_end","marks":"名称"}, {"kind":"time_colon","run":True},
+        ]:
+            with self.subTest(spec=spec), self.assertRaises(ValueError):
+                lint.validate_check({"kind":"manual","probe":spec})
+        with self.assertRaises(ValueError):
+            lint.validate_check(dict(kind="manual",when="figure",probe={"kind":"time_colon"}))
+
+    def test_compile_runs_pairs_for_each_format_and_rejects_ambiguous_examples(self):
+        c = rule_for_build()
+        check = compile_items([c])["rules"][0]
+        self.assertEqual(check["severity"], "error")
+        self.assertEqual(check["examples"], [FIXTURE])
+        self.assertEqual(lint.lint("新建 24GB", [check])[0]["severity"], "warning")
+        both = dict(c,formats=["md","xml"],examples=[FIXTURE,dict(
+            format="xml",bad="<p>限额 3GB。</p>",good="<p>限额 3 GB。</p>")])
+        compile_items([both])
+        for problem in [
+            dict(c,examples=[]), dict(c,formats=["xml","md"]),
+            dict(c,examples=[dict(FIXTURE,bad="没有示例")]),
+            dict(c,examples=[dict(FIXTURE,good="仍然是 2GB。")]),
+            dict(c,examples=[dict(FIXTURE,exec="x")]),dict(c, examples="test"),
+            dict(both,examples=[FIXTURE,dict(format="xml",bad="<p>容量 3GB",good="<p/>")]),
+            dict(both,examples=[FIXTURE,dict(format="xml",bad="<p>3GB</p>",good="<bad")]),
+            dict(c,check={"kind":"manual"}),
+        ]:
+            with self.subTest(problem=problem), self.assertRaises(ValueError):
+                compile_items([problem])
+        with self.assertRaisesRegex(ValueError,"冲突"):
+            compile_items([c,dict(RULE,check={"kind":"unit_space","units":["GB"],"space":False})])
+
+    def test_portable_fixtures_and_provenance(self):
+        with tempfile.TemporaryDirectory() as d:
+            w=Path(d)/"w"
+            invoke("init", w)
+            (w/"input/standards/a.md").write_text(RULE["quote"],encoding="utf8")
+            (w/"input/templates/book.md").write_text(TEMPLATE["quote"],encoding="utf8")
+            invoke("prepare",w)
+            self.assertIn("unit_gap",(w/"extract/prompts/part-0001.txt").read_text(encoding="utf8"))
+            dump(w/"extract/responses/part-0001.json",dict(rules=[rule_for_build()]))
+            dump(w/"extract/responses/part-0002.json",TEMPLATE)
+            invoke("collect",w)
+            view=w/"checks.html"
+            code=invoke("inspect",w,"--html",view).strip().split()[-1]
+            self.assertIn("5GB",(view).read_text(encoding="utf8"))
+            invoke("build",w,"--approve",code)
+            skill=w/"pack/docspec-writing"
+            doc=w/"doc.md"
+            doc.write_text("容量 5GB。",encoding="utf8")
+            report=json.loads(invoke("check",skill,doc,script=skill/"scripts/docspec.py"))
+            self.assertTrue(report["manual"])
+            self.assertEqual(report["new"][0]["severity"],"warning")
+            data=json.loads((w/"proposal.json").read_bytes())
+            revised=copy.deepcopy(data)
+            revised["items"]["part-0001"]["rules"][0]["examples"][0]["good"]="变更为 8GB"
+            dump(w/"proposal.json",revised)
+            invoke("check",w,doc,success=False)
+

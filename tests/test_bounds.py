@@ -1,0 +1,145 @@
+"""A human decision cannot accidentally authorize a change outside a declared scope."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_builder import dump, invoke
+
+from docspec import bounds, review
+
+
+class BoundedReview(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.folder=self.root/"review"
+        self.key=0
+
+    def plan(self,source,target,fmt="md",**kwargs):
+        self.key+=1
+        self.before=source
+        self.folder=self.root/str(self.key)
+        self.guard=bounds.make(source,fmt,**kwargs)
+        return review.review(source,target,[],fmt,self.folder,guard=self.guard)
+
+    def export(self,*votes):
+        file=self.folder/"decisions.json"
+        form=json.loads(file.read_bytes())
+        if "manual_checked" in form:
+            form["manual_checked"]=True
+        form["decisions"]=dict(zip(form["decisions"],votes,strict=True))
+        dump(file,form)
+        return review.apply(self.before,[],self.folder)
+
+    def test_limited_replace_forbids_nearby_cleanup_even_with_approval(self):
+        old="标题\r\n旧正文\r\n中间\r\n不改它\r\n"
+        new="标题\r\n新正文\r\n中间\r\n润色它\r\n"
+        p=self.plan(old,new,allow_lines="2")
+        self.assertEqual(len(p["changes"]),2)
+        self.assertIn("超出",(self.folder/"review.html").read_text(encoding="utf8"))
+        with self.assertRaisesRegex(ValueError,"范围"):
+            self.export("approve","approve")
+        self.assertEqual(self.export("approve","reject"),old.replace("旧正文","新正文"))
+        self.assertEqual(self.export("reject","reject"),old)
+
+    def test_disallow_invalid_limits(self):
+        for x in ["0","3-1","4","-1","1,,2","one","1-3:1","1-2,0","1,","1.1","1-",""]:
+            with self.subTest(x=x),self.assertRaises(ValueError):
+                bounds.make("a\nb\nc\n","md",allow_lines=x)
+        for opt in [dict(keep_xml_structure=True),dict(insert_after=-1),dict(insert_after=2),
+                    dict(insert_after=1,allow_lines="1"),dict(table_row_after=1,insert_after=1)]:
+            with self.assertRaises(ValueError):
+                bounds.make("one\n","md",**opt)
+
+    def test_only_in_place_changes_no_injected_newlines(self):
+        for text in ["a\nc\n","a\nnew\nadded\nc\n","a\nb\nadded\nc\n"]:
+            self.plan("a\nb\nc\n",text,allow_lines="2")
+            with self.assertRaises(ValueError):self.export("approve")
+        self.plan("a\nb\nc\n","x\ny\nz\n",allow_lines="1,2-3")
+        self.assertEqual(self.export("approve"),"x\ny\nz\n")
+
+    def test_specific_insertion_point(self):
+        old="甲\n乙\n丙"
+        for n,text in [(0,"序\n甲\n乙\n丙"),(1,"甲\n序\n乙\n丙")]:
+            self.plan(old,text,insert_after=n)
+            self.assertEqual(self.export("approve"),text)
+            self.plan(old,text,insert_after=n+1)
+            with self.assertRaises(ValueError):self.export("approve")
+
+    def test_single_markdown_row_after_a_table_row(self):
+        before="前言\n\n| 参数 | 解释 |\n| :--- | ---: |\n| A | A1 |\n| C | C1 |\n"
+        for row,ok in [("| B | B1 |",True),("| B | 文本\\|值 |",True),
+                       ("| B | B1 | 缺省 |",False),("B",False),
+                       ("| B | B1 |\n| D | D1 |",False),("| --- | --- |",False)]:
+            after=before.replace("| C",row+"\n| C")
+            with self.subTest(row=row):
+                self.plan(before,after,table_row_after=5)
+                if ok:self.assertEqual(self.export("approve"),after)
+                else:
+                    with self.assertRaises(ValueError):self.export("approve")
+
+    def test_xml_row_insertions_under_namespaces(self):
+        old=('<table xmlns="urn:doc"><tbody>\n'
+             '<row><entry>A</entry><entry>B</entry></row>\n'
+             '</tbody></table>')
+        for addition,ok in [('<row>\n<entry>C</entry><entry><ph>D</ph></entry>\n</row>',True),
+                            ("<row><entry>C</entry></row>",False),
+                            ("<row><entry>C</entry><entry>D</entry></row><p/>",False),
+                            ("<row><entry>C</entry><entry>D</entry></row>尾随",False),
+                            ('<row><entry namest="a">C</entry><entry>D</entry></row>',False),
+                            ("<other><entry>C</entry><entry>D</entry></other>",False)]:
+            candidate=old.replace("</tbody>",addition+"\n</tbody>")
+            with self.subTest(addition=addition):
+                self.plan(old,candidate,"xml",table_row_after=2)
+                if ok:self.assertEqual(self.export("approve"),candidate)
+                else:
+                    with self.assertRaises(ValueError):self.export("approve")
+
+    def test_keep_xml_structure_rechecks_selected_subset(self):
+        old='<book>\n<p id="a">甲</p>\n<p>旧</p>\n<image href="a.png"/>\n</book>'
+        new=old.replace("甲","乙").replace("a.png","b.png")
+        self.plan(old,new,"xml",keep_xml_structure=True)
+        self.assertEqual(self.export("approve","reject"),old.replace("甲","乙"))
+        with self.assertRaisesRegex(ValueError,"XML"):
+            self.export("approve","approve")
+        self.plan(old,old.replace("甲","<i>乙</i>"),"xml",keep_xml_structure=True)
+        with self.assertRaises(ValueError):
+            self.export("approve")
+
+    def test_forged_manifest_cannot_expand_existing_limit(self):
+        old="a\nb\nc"
+        self.plan(old,"x\nb\nc",allow_lines="2")
+        file=self.folder/"changes.json"
+        manifest=json.loads(file.read_bytes())
+        self.assertEqual(manifest["guard"],self.guard)
+        manifest["guard"]=bounds.make(old,"md",allow_lines="1")
+        dump(file,manifest)
+        with self.assertRaises(ValueError):self.export("approve")
+
+    def test_design_links_guard_and_disallows_later_override_portable(self):
+        work=self.root/"demo"
+        invoke("demo",work)
+        kit=work/"pack/docspec-writing"
+        script=kit/"scripts/docspec.py"
+        orig=self.root/"before.md"
+        orig.write_text("甲\n乙\n丙\n",encoding="utf8")
+        task=self.root/"task"
+        invoke("design",kit,"--template","guide","--original",orig,"--facts",orig,
+               "--task","仅第二行","--allow-lines","2","--out",task,script=script)
+        self.assertIn("改动边界",task.read_text(encoding="utf8"))
+        answer=self.root/"answer"
+        dump(answer,dict(design="修改",candidate="越界\n乙\n丙\n",pending=[],risks=[]))
+        draft=self.root/"draft"
+        invoke("unpack",answer,draft,"--prompt",task,script=script)
+        cand=draft/"candidate.md"
+        invoke("review",kit,orig,cand,self.folder,"--template","guide","--allow-lines","1",
+               script=script,success=False)
+        invoke("review",kit,orig,cand,self.folder,"--template","guide",script=script)
+        form=json.loads((self.folder/"decisions.json").read_bytes())
+        form["decisions"]=dict.fromkeys(form["decisions"],"approve")
+        dump(self.folder/"decisions.json",form)
+        invoke("apply",kit,orig,self.folder,self.root/"out","--template","guide",script=script,success=False)
+        self.assertFalse((self.root/"out").exists())
+
