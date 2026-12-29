@@ -21,28 +21,13 @@ def _name(rule):
     return op.get("probe", op)["kind"]
 
 
-def _change_only_at_hit(bad, good, pos, hit, kind, limit, start):
+def _change_only_at_hit(bad, good, pos, hit, kind, limit):
     """Count a hit only if the matched source is completely inside the target.
 
     Decline to score discontinuous mixed text or entity expansions, where the
     raw XML offset alone is insufficient to reconstruct the source range.
     """
     value = hit["match"]
-    if kind == "xml_children":
-        parent = hit["xml_parent"]
-        line = bad.count("\n", 0, start) + 1
-        col = start - bad.rfind("\n", 0, start)
-        head, tail = bad[:start], bad[limit:]
-        if (
-            (line, col) != (parent["line"], parent["column"])
-            or len(good) <= len(head) + len(tail)
-            or not good.startswith(head)
-            or not good.endswith(tail)
-        ):
-            return False
-        return lint.same_xml_parent(
-            bad[start:limit], good[start : len(good) - len(tail)], parent["tag"]
-        )
     if kind == "xml_attr":
         tag = re.match(r"""<(?:[^'"><]|"[^"]*"|'[^']*')+>""", bad[pos:])
         if not tag:
@@ -54,6 +39,30 @@ def _change_only_at_hit(bad, good, pos, hit, kind, limit, start):
         return good == bad[:pos] + hit["suggestion"] + bad[pos + len(value) :]
     head, tail = bad[:pos], bad[pos + len(value) :]
     return len(good) >= len(head) + len(tail) and good.startswith(head) and good.endswith(tail)
+
+
+def _repaired_parent(case, hit, rules):
+    # Compare the original characters outside the target, including CR and LF.
+    head, separator, tail = case["bad"].partition(case["target"])
+    good = case["good"]
+    parent = hit["xml_parent"]
+    prefix = _lf(head)
+    if (
+        not separator
+        or prefix.count("\n") + 1 != parent["line"]
+        or len(prefix) - prefix.rfind("\n") != parent["column"]
+        or len(good) <= len(head) + len(tail)
+        or not good.startswith(head)
+        or not good.endswith(tail)
+    ):
+        return False
+    changed = good[len(head) : len(good) - len(tail)]
+    if not lint.same_xml_parent(separator, changed, parent["tag"]):
+        return False
+    # A bad parent in the proposed correction might be paired with a similar
+    # historical one. Check the corrected element independently of that history.
+    rule = next(r for r in rules if r["id"] == hit["id"])
+    return not lint.lint(changed, [rule], "xml")
 
 
 def _run_case(pack, c):
@@ -109,7 +118,12 @@ def _run_case(pack, c):
     elif len(target_hits) == 1:
         hit = target_hits[0]
         pos = offsets[hit["line"] - 1] + hit["column"] - 1
-        if not _change_only_at_hit(bad, good, pos, hit, c["kind"], start + len(target), start):
+        repaired = (
+            _repaired_parent(c, hit, rules)
+            if c["kind"] == "xml_children"
+            else _change_only_at_hit(bad, good, pos, hit, c["kind"], start + len(target))
+        )
+        if not repaired:
             issues.append("目标未完整覆盖命中，或两稿差异不止此处预期修正")
     if len(found) > len(target_hits) or len(target_hits) > 1:
         issues.append("错误稿另有新增或重复提醒")

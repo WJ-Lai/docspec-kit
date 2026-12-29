@@ -342,7 +342,7 @@ def same_xml_parent(before, after, tag):
         return False
 
 
-def _check_children(scan, tag, start, children):
+def _check_children(scan, tag, start, children, node_id):
     """One warning per parent and rule. A text node never becomes a child tag."""
     for rule in scan.child_rules[tag]:
         probe = rule["check"]["probe"]
@@ -356,8 +356,8 @@ def _check_children(scan, tag, start, children):
                 continue
             i = len(expected)
             anchor, location = children[i]
-        actual = f"<{children[i][0]}>" if i < len(children) else "缺失"
-        difference = f"<{tag}> 的第 {i + 1} 个直接子元素为{actual}"
+        actual = f"为 <{children[i][0]}>" if i < len(children) else "缺失"
+        difference = f"<{tag}> 的第 {i + 1} 个直接子元素{actual}"
         condition = "开头依次是" if probe["allow_more"] else "仅按顺序包含"
         desired = "、".join(f"<{name}>" for name in expected)
         line, col = location
@@ -366,7 +366,7 @@ def _check_children(scan, tag, start, children):
             probe="xml_children",
             severity="warning",
             suggestion=f"请核对 <{tag}> 的直接子元素是否{condition} {desired}",
-            xml_parent={"line": start[0], "column": start[1], "tag": tag},
+            xml_parent={"line": start[0], "column": start[1], "tag": tag, "id": node_id},
         )
 
 
@@ -408,7 +408,11 @@ def _xml(source, scan):
             # coordinate so a long table does not require storing every row.
             if frames and frames[-1] and len(frames[-1][1]) < 17:
                 frames[-1][1].append((tag, at()))
-            frames.append((at(), []) if tag in scan.child_rules else None)
+            if tag in scan.child_rules:
+                ident = next((v for k, v in attributes.items() if k.split("}")[-1] == "id"), None)
+                frames.append((at(), [], ident))
+            else:
+                frames.append(None)
         for rule in scan.attributes:
             check = rule["check"]
             if check["tag"] == tag and not any(
@@ -567,12 +571,26 @@ def _pairs(old, new, i, j, k, end):
         yield a, b
 
 
+def _anchor(row):
+    # An extra child is displayed at its own location but its violation belongs
+    # to its parent. A move from A into B cannot inherit A's old warning.
+    parent = row.get("xml_parent")
+    if parent:
+        return dict(
+            row, line=parent["line"], column=parent["column"], match=(parent["id"], row["match"])
+        )
+    return row
+
+
 def _project_group(before, after, findings, captions, *, advisory):
     """Project each old occurrence to at most one unchanged source span."""
     by_line = defaultdict(list)
     for index, (row, last) in enumerate(findings):
         if ("probe" in row) != advisory:
             continue
+        if "xml_parent" in row:
+            row = _anchor(row)
+            last = row["column"] + len(row["xml_parent"]["tag"])
         by_line[row["line"] - 1].append((index, row, last))
     if not by_line:
         return {}
@@ -646,11 +664,12 @@ def compare(before: str, after: str, rules: list[dict], fmt: str = "md") -> dict
     )
     matched = set()
     for row, _ in current.findings:
+        anchor = _anchor(row)
         key = (
-            row["line"],
-            row["column"],
+            anchor["line"],
+            anchor["column"],
             row["id"],
-            row["match"],
+            anchor["match"],
             current.captions.get(id(row)),
             bool(row.get("verify_value")),
         )
