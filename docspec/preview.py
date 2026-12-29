@@ -184,6 +184,7 @@ def create(work: Path):
             table_row_after=line,
             edits_only=False,
             keep_xml_structure=False,
+            keep_row_indent=False,
             max_chars=None,
         )
     )

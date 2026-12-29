@@ -6,7 +6,7 @@ from xml.parsers import expat
 
 from .common import require
 
-_FIELDS = ("allow_lines", "insert_after", "table_row_after", "keep_xml_structure")
+_FIELDS = ("allow_lines", "insert_after", "table_row_after", "keep_xml_structure", "keep_row_indent")
 
 
 def physical_lines(text):
@@ -20,6 +20,9 @@ def options(parser):
     group.add_argument("--insert-after", type=int, help="只允许在原文第 N 行后插入，0 表示文首")
     group.add_argument("--table-row-after", type=int, help="在第 N 行结束的表格行后仅增一行，保持列数")
     parser.add_argument("--keep-xml-structure", action="store_true", help="保持 XML 标记及属性原样")
+    parser.add_argument(
+        "--keep-row-indent", action="store_true", help="XML 表格新增行沿用指定行开标签前的空格与制表符"
+    )
 
 
 def from_args(args, source, fmt):
@@ -38,9 +41,21 @@ def _ranges(spec):
 
 
 def make(
-    source, fmt, *, allow_lines=None, insert_after=None, table_row_after=None, keep_xml_structure=False
+    source,
+    fmt,
+    *,
+    allow_lines=None,
+    insert_after=None,
+    table_row_after=None,
+    keep_xml_structure=False,
+    keep_row_indent=False,
 ):
     require(type(keep_xml_structure) is bool, "XML 结构保护必须是布尔值")
+    require(type(keep_row_indent) is bool, "XML 表格行缩进保护必须是布尔值")
+    require(
+        not keep_row_indent or (fmt == "xml" and table_row_after is not None),
+        "--keep-row-indent 只能与 XML 的 --table-row-after 同用",
+    )
     actions = {
         k: v
         for k, v in (
@@ -68,6 +83,8 @@ def make(
             _md_width(lines, table_row_after)
         else:
             _xml_row(source, table_row_after)
+            if keep_row_indent:
+                actions["keep_row_indent"] = True
     if keep_xml_structure:
         require(
             fmt == "xml" and source.strip() and table_row_after is None,
@@ -167,6 +184,8 @@ def describe(guard):
         result.append(
             f"只允许在原稿第 {guard['table_row_after']} 行后插入一行表格，保持列数和简单单元格结构"
         )
+    if guard.get("keep_row_indent"):
+        result.append("新增表格行的开标签须沿用指定行开标签的缩进，逐字保留前导空格和制表符")
     if guard.get("keep_xml_structure"):
         result.append("保护 XML 原有标签、属性和标记，只改文字")
     return "改动边界　" + "。".join(result) + "。"
@@ -320,7 +339,7 @@ def _xml_row(source, n, start=None):
                     and not tail.strip(),
                     "只允许独占行、不跨列的简单 XML 表格行",
                 )
-                result.append((row["parent"], name, row["cells"]))
+                result.append((row["parent"], name, row["cells"], data[prev + 1 : i]))
             row = None
 
     def contents(s):
@@ -337,9 +356,9 @@ def _xml_row(source, n, start=None):
         if start is None
         else "新增内容应恰好是一行完整的 XML 表格行，不能附加其他节点",
     )
-    parent, name, cells = result[0]
+    parent, name, cells, indent = result[0]
     require(widths[parent] == {len(cells)}, "同一 XML 行组包含跨行、跨列或不等宽的单元格")
-    return name, cells
+    return (name, cells), indent
 
 
 def bounded_edits(guard, left, right):
@@ -401,8 +420,11 @@ def check_hunk(guard, original, fmt, edit):
                     )
                 else:
                     combined = "".join(lines[:start] + inserted + lines[start:])
-                    shape = _xml_row(combined, start + len(inserted), start + 1)
-                    require(shape == _xml_row(original, start), "新增 XML 表格行与原行列数或标签不符")
+                    shape, indent = _xml_row(combined, start + len(inserted), start + 1)
+                    expected, prior = _xml_row(original, start)
+                    require(shape == expected, "新增 XML 表格行与原行列数或标签不符")
+                    if guard.get("keep_row_indent"):
+                        require(indent == prior, "新增 XML 表格行开标签的缩进与指定行不符")
             except ValueError as exc:
                 return str(exc)
     return ""
