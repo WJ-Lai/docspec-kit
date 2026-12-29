@@ -91,6 +91,11 @@ class Builder(unittest.TestCase):
     def test_multi_template_portable_no_raw(self):
         skill = self.complete(24)
         self.assertTrue((skill / "SKILL.md").exists())
+        for ref in ("review.md", "checks.md", "trial.md"):
+            self.assertEqual(
+                (skill / "references" / ref).read_text(encoding="utf-8"),
+                (REPO / "docs" / ref).read_text(encoding="utf-8"),
+            )
         self.assertEqual((skill / "LICENSE").read_bytes(), (REPO / "LICENSE").read_bytes())
         compiled = json.loads((skill / "compiled.json").read_text(encoding="utf8"))
         self.assertEqual(len(compiled["templates"]), 24)
