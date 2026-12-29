@@ -106,24 +106,24 @@ def hits(text, op, heading, punctuation):
             if re.match(r"[A-Za-z]", right) and not _COUNTED.match(right):
                 continue
             if _AMOUNT.search(left) or _COUNTED.match(right):
-                yield *m.span(), _group_digits(m[0])
+                yield m.start(), m.end(), _group_digits(m[0])
     elif kind == "unit_gap":
         for m in _measure(tuple(op["units"])).finditer(text):
             if len(m[0]) > 48:
                 continue
             left = text[max(0, m.start() - 32) : m.start()]
             suffix = text[m.end() : m.end() + 20]
-            if re.match(r"(?:\.[A-Za-z0-9]|\\|/(?!s\b|min\b|h\b))", suffix):
+            if re.match(r"(?:\.[A-Za-z0-9]|\\|/(?!(?:s|min|h)(?![A-Za-z0-9_])))", suffix):
                 continue
             if not _NOT_AMOUNT.search(left) and not re.search(r"[A-Za-z0-9._-]\s*=\s*$", left):
-                yield *m.span(), f"{m[1]} {m[2]}"
+                yield m.start(), m.end(), f"{m[1]} {m[2]}"
     elif kind == "time_colon":
         for m in _CLOCK.finditer(text):
             if "：" in m[0] and not _TIME_EXCEPTION.search(text[max(0, m.start() - 12) : m.start()]):
-                yield *m.span(), m[0].replace("：", ":")
+                yield m.start(), m.end(), m[0].replace("：", ":")
     elif kind == "drop_multiple":
         for m in _DECLINE.finditer(text):
-            yield *m.span(), "核对前后值，改用百分比说明降幅"
+            yield m.start(), m.end(), "核对前后值，改用百分比说明降幅"
     elif kind == "ascii_punct":
         for m in punctuation(op).finditer(text):
-            yield *m.span(), "核对是否需要全角标点"
+            yield m.start(), m.end(), "核对是否需要全角标点"

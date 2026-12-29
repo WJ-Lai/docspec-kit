@@ -107,10 +107,12 @@ def _title_text(row):
 
 def _markdown(source, scan):
     fence = ""
+    nested_fence = ""
     lines = []
     in_list = False
     nested = {}
-    for n, row in enumerate(source.split("\n"), 1):
+    original = source.split("\n")
+    for n, row in enumerate(original, 1):
         marker = _FENCED.fullmatch(row)
         if fence:
             if marker and marker[1].startswith(fence) and not marker[2].strip():
@@ -121,15 +123,28 @@ def _markdown(source, scan):
         elif not row.startswith(("    ", "\t")):
             if row.strip():
                 in_list = bool(_LIST.match(row))
+                nested_fence = ""
             lines.append(row)
             continue
-        elif in_list and _LIST.match(row) and scan.advisory:
+        elif in_list and scan.advisory:
             # This is a best-effort interpretation. Keep legacy blocking rules
             # out of ambiguous indentation, which may be a code example.
-            nested[n] = row
+            marker = _FENCED.fullmatch(row.lstrip())
+            if nested_fence:
+                if marker and marker[1].startswith(nested_fence) and not marker[2].strip():
+                    nested_fence = ""
+            elif marker:
+                nested_fence = marker[1]
+            elif _LIST.match(row):
+                nested[n] = row
+                # Test if the line is already inside a multiline literal.
+                lines.append(" ")
+                continue
         lines.append("")
     for index, row in enumerate(_MD_PROTECTED.sub(_hide, "\n".join(lines)).split("\n"), 1):
         if index in nested:
+            if _BARRIER in row:
+                continue
             row = _MD_PROTECTED.sub(_hide, nested[index])
         if not row.strip():
             continue
@@ -138,7 +153,11 @@ def _markdown(source, scan):
         if caption:
             row = _title_text(row)
         scan.prose(
-            [(row, index, 1)], caption, heading, md_heading=heading, advisory_only=index in nested
+            [(row, index, 1)],
+            caption,
+            heading,
+            md_heading=original[index - 1] if heading else "",
+            advisory_only=index in nested,
         )
 
 
@@ -191,7 +210,7 @@ class _Scan:
         )
         self.findings.append((item, last[1] if last[0] == line else None))
 
-    def prose(self, chunks, caption, heading=False, *, md_heading=False, advisory_only=False):
+    def prose(self, chunks, caption, heading=False, *, md_heading="", advisory_only=False):
         if not chunks or not (self.patterns or self.advisory):
             return
         plain = _LINK.sub(_hide, "".join(t for t, _, _ in chunks)).rstrip()
@@ -205,6 +224,16 @@ class _Scan:
             return line, column + offset - boundaries[i]
 
         headline = _title_text(plain) if md_heading else plain
+        if md_heading and headline.endswith(_BARRIER):
+            label = headline.rstrip(_BARRIER)
+            if (
+                label.endswith("]")
+                and "[" in label
+                and re.fullmatch(
+                    r"\((?:[^()\n]|\([^()\n]*\))*\)", md_heading[len(label) : len(headline)]
+                )
+            ):
+                headline = label[:-1].rstrip("*_")
         for rule, probe in self.advisory:
             visible = headline if probe["kind"] == "heading_end" else plain
             for start, end, suggestion in probes.hits(visible, probe, heading, _pattern):
@@ -219,7 +248,7 @@ class _Scan:
                 item = self.findings[-1][0]
                 item.update(severity="warning", probe=probe["kind"], suggestion=suggestion)
                 if probe["kind"] == "heading_end":
-                    self.captions[id(item)] = headline
+                    self.captions[id(item)] = md_heading.rstrip() or headline
 
         if advisory_only:
             return
