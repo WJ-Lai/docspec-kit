@@ -83,11 +83,15 @@ def _direct_pack(work):
     )
 
 
-def _direct_material(rows, key):
+def _direct_material(rows, key, *, checked=False):
     selected = [r for r in rows if r["kind"] == "template" and r["key"] == key]
     require(len(selected) == 1, "未知模板，请使用 list 显示的模板键")
     data = {
-        "使用说明": "原文模式。逐份核对正式规范，未启用自动风格检查。范文只作参考。",
+        "使用说明": (
+            "原文起草。逐份核对正式规范，范文只作参考。评审另用核准包检查。规范冲突时列入待决事项。"
+            if checked
+            else "原文模式。逐份核对正式规范，未启用自动风格检查。范文只作参考。"
+        ),
         "正式规范": [r for r in rows if r["kind"] == "standard"],
         "参考范文": selected[0],
     }
@@ -560,10 +564,31 @@ def experiment_inputs(work, case, baseline="all"):
     )
 
 
-def design(work, case, output, max_chars=None):
+def approved_material(work, pack, template):
+    """Never guess a source location, even for a portable pack beside its inputs."""
+    require(
+        not pack.get("mode") and not (Path(work) / "compiled.json").exists(),
+        "--read-originals 需要已核准且保留原文的完整私有工作区",
+    )
+    rows = materials(Path(work))
+    require(digest(json_text(rows)) == pack["source_sha"], "核准后原始材料已变化，请重新核对")
+    return _direct_material(rows, template, checked=True)
+
+
+def design(work, case, output, max_chars=None, *, read_originals=False):
     pack = load_pack(work)
-    material = guidance(pack, case["template"], case)
-    payload = prompts.task_prompt(case) + "\n\n" + material
+    prefix = prompts.task_prompt(case) + "\n\n"
+    compiled = guidance(pack, case["template"], case)
+    material = compiled
+    if read_originals or (not pack.get("mode") and not (Path(work) / "compiled.json").exists()):
+        raw = approved_material(work, pack, case["template"])
+        print(
+            f"提炼材料任务 {len(prefix + compiled)} 字符，原文起草任务 {len(prefix + raw)} 字符"
+            "（--read-originals）。两种方式均使用核准包评审。"
+        )
+        if read_originals:
+            material = raw
+    payload = prefix + material
     if max_chars is not None:
         require(
             type(max_chars) is int and 0 < max_chars and len(payload) <= max_chars,
@@ -574,6 +599,8 @@ def design(work, case, output, max_chars=None):
         print(
             f"原文模式任务 {output}，共 {len(payload)} 字符。包含 {len(pack['rules'])} 份规范及一篇匹配范文，不做自动风格检查。"
         )
+    elif read_originals:
+        print(f"原文起草任务 {output}，共 {len(payload)} 字符。含全部正式规范与一篇范文。")
     else:
         print(
             f"已生成写作任务 {output}，共 {len(payload)} 字符，人工判断 {len(json.loads(material)['人工判断'])} 条。"

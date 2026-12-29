@@ -73,7 +73,9 @@ def make_task(args):
         case["guard"] = guard
     sidecar = provenance.task_file(args.out)
     require(not sidecar.exists() and not sidecar.is_symlink(), "任务记录已存在，请使用新提示文件名")
-    pack_sha = pipe.design(args.work, case, args.out, args.max_chars)
+    pack_sha = pipe.design(
+        args.work, case, args.out, args.max_chars, read_originals=getattr(args, "read_originals", False)
+    )
     provenance.record_task(args, fmt, pack_sha)
 
 
@@ -209,6 +211,10 @@ def main(argv=None):
     p.add_argument("--task", required=True)
     p.add_argument("--facts", required=True, type=Path, help="产品变更依据的 UTF-8 文件路径")
     p.add_argument("--max-chars", type=int, help="完整输入的字符上限，超出时不生成文件")
+    if not portable:
+        p.add_argument(
+            "--read-originals", action="store_true", help="完整工作区内用原文起草，仍由核准包评审"
+        )
     p.add_argument("--template", required=True)
     p.add_argument("--format", choices=["xml", "md"])
     p.add_argument("--out", type=Path, required=True)

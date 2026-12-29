@@ -45,6 +45,11 @@ def record_task(args, fmt, pack_sha):
             original_sha256=digest(original),
             facts=_relative(args.facts, prompt.parent),
             facts_sha256=digest(facts),
+            **(
+                {"source_work": _relative(args.work, prompt.parent)}
+                if getattr(args, "read_originals", False)
+                else {}
+            ),
         ),
     )
 
@@ -64,6 +69,15 @@ def validate_prompt(prompt, fmt):
     )
     payload = read(prompt)
     require(task.get("prompt_sha256") == digest(payload), "任务提示已变化，请重新设计")
+    if "source_work" in task:
+        from . import pipeline
+        from .common import json_text
+
+        work = _linked(prompt.parent, task["source_work"])
+        pack = pipeline.load_pack(work)
+        require(digest(json_text(pack)) == task["pack_sha256"], "起草时的核准包已变化")
+        source_text = pipeline.approved_material(work, pack, task["template"])
+        require(payload.endswith("\n\n" + source_text), "原文起草材料不符，请重新设计")
     _, marker, body = payload.partition("任务及事实依据\n\n")
     require(marker, "无法识别任务提示")
     definition, _ = json.JSONDecoder().raw_decode(body)
@@ -153,4 +167,6 @@ def verify_draft(path, candidate, original, fmt, template, pack_sha):
         )
     if linked and task.get("guard"):
         result["guard"] = task["guard"]
+    if linked and "source_work" in task:
+        result["read_originals"] = True
     return result

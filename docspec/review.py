@@ -77,6 +77,26 @@ def _instruction(rule):
     return "\n".join(lines)
 
 
+def _grouped_checks(checks, manual_rules):
+    """Index display groups by structured provenance, not by parsing model copy."""
+    locations = {}
+    for i, rule in enumerate(manual_rules):
+        ref = rule.get("source")
+        if ref:
+            key = (ref["file"], ref["line"])
+            locations.setdefault(key, []).append(i)
+    if len(locations) == sum(map(len, locations.values())):
+        return []
+    groups = [
+        dict(label=f"{file} L{line}", indices=indices) for (file, line), indices in locations.items()
+    ]
+    covered = {i for group in groups for i in group["indices"]}
+    other = [i for i in range(len(checks)) if i not in covered]
+    if other:
+        groups.append(dict(label="其他核对项", indices=other, other=True))
+    return groups
+
+
 def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draft, guard=None):
     source = _validate(original, fmt) if original else None
     target = _validate(candidate, fmt)
@@ -86,7 +106,8 @@ def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draf
     bounds.validate(guard, original, fmt)
     issues = compare(original, candidate, rules, fmt)
     by_id = {r["id"]: r for r in rules}
-    checks = [_instruction(by_id[key]) for key in issues["manual"]]
+    manual_rules = [by_id[key] for key in issues["manual"]]
+    checks = [_instruction(r) for r in manual_rules]
     if pack_sha and not for_format(rules, fmt):
         checks.insert(0, f"所选模板对 {fmt} 没有适用规则。仅做基础格式检查，请核对规则覆盖范围。")
     if original and source != target:
@@ -118,6 +139,9 @@ def _bundle(original, candidate, rules, fmt, reference, template, pack_sha, draf
             candidate
         ):
             checks.append("候选稿中存在 XML 标记变化。请拒绝相关改动，导出前将重新比较所选结果。")
+    groups = _grouped_checks(checks, manual_rules)
+    if groups:
+        plan["manual_groups"] = groups
     plan["review_id"] = digest(json_text(plan))
     md, html = _present(plan)
     patch = difflib.unified_diff(left, right, "original", "candidate")
@@ -331,6 +355,10 @@ def _present(plan):
         mode = "原文模式，未启用自动风格检查。请逐份核对正式规范。"
         html.append(f"<aside>{mode}</aside>")
         md.append(mode)
+    elif plan["draft"] and plan["draft"].get("read_originals"):
+        mode = "原文起草。模型读全部正式原文和选中范文，另按核准包检查。请确认原文与核准要求一致。"
+        html.append(f"<aside>{mode}</aside>")
+        md.append(mode)
     if plan["pack_sha256"]:
         version = ("原始材料版本　" if direct else "写作包版本　") + plan["pack_sha256"][:16]
         if plan["draft"] and plan["draft"].get("linked"):
@@ -444,9 +472,23 @@ def _present(plan):
     if plan["manual"]:
         checklist = "\n\n".join(plan["manual"])
         md.extend(["## 人工核对项", _literal(checklist)])
+        body = f"<pre>{escape(checklist)}</pre>"
+        summary = f"完整人工核对清单 · {len(plan['manual'])} 项"
+        if plan.get("manual_groups"):
+            items = []
+            total = 0
+            for group in plan["manual_groups"]:
+                text = "\n\n".join(plan["manual"][i] for i in group["indices"])
+                items.append(
+                    f"<details><summary>{escape(group['label'])} · {len(group['indices'])} 项</summary>"
+                    f"<pre>{escape(text)}</pre></details>"
+                )
+                total += int(not group.get("other"))
+            summary += f" · {total} 个来源位置"
+            body = "".join(items)
         html.append(
             f"<aside><h2>人工核对项</h2><p>这些是适用要求，条数不代表发现了问题。</p>"
-            f"<details><summary>完整人工核对清单 · {len(plan['manual'])}</summary><pre>{escape(checklist)}</pre></details>"
+            f"<details><summary>{summary}</summary>{body}</details>"
             '<label><input type="checkbox" id="manual">我已按以上要求核对所选改动</label></aside>'
         )
     signature = base64.b64encode(hashlib.sha256(_JS.encode()).digest()).decode()
