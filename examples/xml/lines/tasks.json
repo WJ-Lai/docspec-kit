@@ -1,0 +1,44 @@
+{
+  "J1": {
+    "template": "guide",
+    "format": "xml",
+    "task": "离线取阅包新增一档规格。请在“取阅包规格”表中，紧接代码为 RP-41600&16GB 的表体行补一行。沿用该行的列序、句式和缩进，其他内容保持原样。",
+    "facts": "新增规格代码为 RP-84620&32GB。单包收录文件数上限为 84260 份，包大小上限为 32GB。代码内的数字按原值保留。说明栏只替换参照行中的文件数和容量。",
+    "original": "<topic>\n  <title>选择离线取阅包的规格</title>\n  <body>\n    <p>在雾谷云的“资料室”中勾选文件，单击“离线取阅”。在“创建取阅包”对话框中选择规格。</p>\n    <p>取阅包中包含文件和目录清单。清单占用包容量，不计入文件份数。</p>\n    <table>\n      <title>取阅包规格</title>\n      <thead>\n        <row><entry>规格代码</entry><entry>单包限制</entry></row>\n      </thead>\n      <tbody>\n        <row><entry><code>RP-8200&amp;4GB</code></entry><entry>单包最多收录 8200 份文件，包大小上限为 4 GB</entry></row>\n        <row><entry><code>RP-20480&amp;8GB</code></entry><entry>单包最多收录 20,480 份文件，包大小上限为 8 GB</entry></row>\n        <row><entry><code>RP-41600&amp;16GB</code></entry><entry>单包最多收录 41,600 份文件，包大小上限为 16 GB</entry></row>\n        <row><entry><code>RP-128000&amp;64GB</code></entry><entry>单包最多收录 128,000 份文件，包大小上限为 64 GB</entry></row>\n      </tbody>\n    </table>\n    <!-- 旧版客户端仍显示本地缓存提示 -->\n    <p>若使用桌面客户端，另需预留256MB本地缓存空间。</p>\n    <p>单击“预览”，确认预计生成的包数。需要改选规格时，单击“返回”。</p>\n  </body>\n</topic>\n",
+    "guard": {
+      "table_row_after": 14
+    }
+  },
+  "J2": {
+    "template": "practice",
+    "format": "xml",
+    "task": "转写抽检改用新的分班计划。只更新“抽取早班样本”和“抽取晚班样本”中以“每天”开头的两个段落。每段仅变更抽取时刻和抽取条数，保留原句的其余文字、空白、全部 XML 标记和任务编号。其他行不动。",
+    "facts": "早班改为上午 6 点 8 分抽取 9600 条，晚班改为晚上 6 点 8 分抽取 10960 条。任务编号沿用旧值，交接时刻不变。",
+    "original": "<topic>\r\n  <title>分班抽检客服录音的转写结果</title>\r\n  <body>\r\n    <p>本实践适用于早晚两班共用一个转写项目、分别登记抽检结果的质检组。开始前，确认两个班次的录音都已按接听时间排序。</p>\r\n    <section>\r\n      <title>抽取早班样本</title>\r\n      <p>打开“转写质检”，将“接听日期”设为前一天，选择“早班”。</p>\r\n      <p>每天 06:30，从任务 <code>ASR-10600&amp;AM</code> 中按顺序抽取 10,600 条记录。</p>\r\n      <p>单击“分派”，选择早班质检员。记下样本清单右上角的批次号。</p>\r\n    </section>\r\n\r\n    <section>\r\n      <title>抽取晚班样本</title>\r\n      <p>沿用早班的接听日期，将班次切换为“晚班”。</p>\r\n      <p>每天 18:30，从任务 <code>ASR-10600&#38;PM</code> 中按顺序抽取 10,600 条记录。</p>\r\n      <p>单击“分派”，选择晚班质检员。将晚班批次号记在同一张交接单上。</p>\r\n    </section>\r\n    <section>\r\n      <title>登记抽检结果</title>\r\n      <p>每天 21:30，打开“班次交接”，依次输入两个批次号。对照录音核对标有“待复听”的转写片段。</p>\r\n      <p>当两个批次的“待复听”数量均为 0 时，在交接单中勾选“抽检完成”。如仍有待复听的片段，记录相应的批次号和剩余条数。</p>\r\n    </section>\r\n  </body>\r\n</topic>\r\n",
+    "guard": {
+      "allow_lines": "8,15",
+      "keep_xml_structure": true
+    }
+  },
+  "J3": {
+    "template": "practice",
+    "format": "xml",
+    "task": "月结人员还要核对镜像库。请在“核对镜像库”小节现有的操作段之后、该小节结束之前补两个段落。逐段沿用“核对源库”小节的后两段，只按事实替换筛选值、时刻、容量和库名。原有内容全部保留。",
+    "facts": "镜像库的筛选值是 copy=R&zone=E-01200，取每天凌晨 1 点 5 分的用量快照。快照与计量单的已用容量相差不超过 12GB 即可勾选“镜像库已核对”。筛选值按一个完整的机器值处理。",
+    "original": "<topic>\n  <title>在月结前复核双库计量单</title>\n  <body>\n    <p>本实践适用于源库和镜像库分别出具计量单的项目。月结前，值班员需将两份计量单与各自的用量快照核对。</p>\n    <section>\n      <title>确定核对日期</title>\n      <p>在“费用中心”打开“按日计量”，选择结算月份。依次打开两份计量单，记下两张单据都有记录的最后一个计量日。</p>\n      <p>在“用量历史”中将日期设为该计量日。切换库时保留日期。</p>\n    </section>\n    <section>\n      <title>核对源库</title>\n      <p>在左侧列表中选中源库，单击“查看快照”。</p>\n      <p>在“副本筛选”中输入 <code>copy=S&amp;zone=E-01200</code>，选择 00:35 的用量快照。</p>\n      <p>若快照与计量单的已用容量相差不超过 8 GB，在月结表中勾选“源库已核对”。</p>\n    </section>\n    <section>\n      <title>核对镜像库</title>\n      <p>在左侧列表中选中镜像库，单击“查看快照”。</p>\n    </section>\n    <section>\n      <title>提交月结表</title>\n      <p>确认“源库已核对”和“镜像库已核对”均已勾选后，单击“提交”。月结表状态变为“已提交”时，本次复核结束。</p>\n    </section>\n  </body>\n</topic>\n",
+    "guard": {
+      "insert_after": 18
+    }
+  },
+  "J4": {
+    "template": "guide",
+    "format": "xml",
+    "task": "请对照本期发布记录，核查“下载夜间报告”中写明生成时刻和记录上限的段落，以及给出下载路径的段落。仅在这两处与发布记录不符时修正对应事实。事实相符时保留原文，包括现有空白和转义写法。其他内容不变。",
+    "facts": "夜间报告每天清晨 5 点 8 分生成，最多收录 10024 条记录，文件上限为 2GB。下载路径的实际字符为 /audit/export?scope=night&limit=10024。临时报告不在本期变更范围内。",
+    "original": "<topic>\r\n  <title>下载归档审计报告</title>\r\n  <body>\r\n    <p>在雾谷云的“归档审计”页面，按归档日期查找报告。您可以通过日历轻松切换日期。</p>\r\n    <fig>\r\n      <title>归档审计页面中的报告入口</title>\r\n      <image href=\"img/audit/entry-10024.png\" alt=\"日历右侧依次列出夜间报告和临时报告的下载入口\"/>\r\n    </fig>\r\n    <section>\r\n      <title>下载夜间报告</title>\r\n      <p>每天 05:08 生成夜间报告，最多收录 10,024 条记录，文件上限为 2  GB。</p>\r\n      <p>在日历中选择报告生成日期，单击“夜间报告”右侧的“下载”。</p>\r\n      <p>如需在审计工具中指定下载路径，请填写 <code>/audit/export?scope=night&amp;limit=10024</code>。</p>\r\n    </section>\r\n    <!-- 下节的记录上限沿用临时报告配置 -->\r\n    <section>\r\n      <title>下载临时报告</title>\r\n      <p>临时报告按需生成，最多收录 10240 条记录，文件上限为 2GB。</p>\r\n      <p>选择“临时报告”，单击“生成”。待报告名称出现在列表中，单击名称右侧的“下载”。</p>\r\n      <p>如需在审计工具中指定下载路径，请填写 <code>/audit/export?scope=temp&amp;limit=10240</code>。</p>\r\n    </section>\r\n  </body>\r\n</topic>\r\n",
+    "guard": {
+      "allow_lines": "11,13",
+      "keep_xml_structure": true
+    }
+  }
+}

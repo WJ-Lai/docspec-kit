@@ -1,0 +1,58 @@
+{
+  "B85": {
+    "case": "J2",
+    "input_chars": 4092,
+    "only": false,
+    "original": "7c5ff47268d69d6671f4acd71eab61239293f227896520d10d352b7d4ff62f5a",
+    "prompt": "83ca3f375a9356acec54570f1a86403ed53676bf48c63d02795868274d9665c9"
+  },
+  "D27": {
+    "case": "J1",
+    "input_chars": 4379,
+    "only": false,
+    "original": "ea851816da1988116c15f31e589913efe2862feabeebfa2524c86de8874f6ea0",
+    "prompt": "53b1c21fd0f2132b3394d84ab43e049a772049cb117ccc8cd28db30e25d1911f"
+  },
+  "H41": {
+    "case": "J2",
+    "input_chars": 4257,
+    "only": true,
+    "original": "7c5ff47268d69d6671f4acd71eab61239293f227896520d10d352b7d4ff62f5a",
+    "prompt": "991ad4ddc79e1328d1e0e92375f0bb3369745b53f68d5be2de28b4f61fd3558b"
+  },
+  "M12": {
+    "case": "J4",
+    "input_chars": 4552,
+    "only": true,
+    "original": "fe543e35c062091adffff529f2ad068f1b7b149928d350f6a196a973d727ede5",
+    "prompt": "b1a65a27706cf8279f3cfc4cd28b0e92e6985ac45b36c0c72f5e933d2de9b611"
+  },
+  "O91": {
+    "case": "J4",
+    "input_chars": 4387,
+    "only": false,
+    "original": "fe543e35c062091adffff529f2ad068f1b7b149928d350f6a196a973d727ede5",
+    "prompt": "abaebb18ede1335343e105ac5803b9288ef2e465a52addf54ad7dd1a84c72bcb"
+  },
+  "P64": {
+    "case": "J3",
+    "input_chars": 4168,
+    "only": true,
+    "original": "81329b68c0d6b3ada3d908ec34ed68e99090a2bcb8eed95c8f3f7ddcf22e40f1",
+    "prompt": "e7f259a28c8e71737b2b401f7d81740c0c758dd457026068e1ddc900b32829cd"
+  },
+  "Q46": {
+    "case": "J1",
+    "input_chars": 4544,
+    "only": true,
+    "original": "ea851816da1988116c15f31e589913efe2862feabeebfa2524c86de8874f6ea0",
+    "prompt": "436b44adc625fbe0e0283b0e75f6851f9f6a61f7a030bd67366e687dad6feda8"
+  },
+  "U55": {
+    "case": "J3",
+    "input_chars": 4003,
+    "only": false,
+    "original": "81329b68c0d6b3ada3d908ec34ed68e99090a2bcb8eed95c8f3f7ddcf22e40f1",
+    "prompt": "a989e4c61feb3dc500ca9b561ac7912ee290d043774c35d020c13a69705aec1a"
+  }
+}

@@ -23,7 +23,7 @@ from .common import (
 
 
 def run(prompt, confirm=False, timeout=600):
-    require(confirm, "只有确认 dsh 所用模型、插件和数据去向已获准，才能启用 --confirm-route")
+    require(confirm, "先核对 dsh 的模型路由、插件、标题请求和会话留存，再启用 --confirm-route")
     executable = shutil.which("dsh")
     require(executable, "未找到 dsh。可改用本地助手手动处理提示文件。")
     require(timeout > 0, "timeout 必须大于零")
@@ -134,7 +134,7 @@ def register(subs, portable=False):
             "--confirm-route",
             action="store_true",
             required=True,
-            help="确认当前 dsh 的模型、路由及工具权限可用于这些材料",
+            help="确认 dsh 的模型路由、工具、自动标题请求和会话留存均可用于这些材料",
         )
         parser.add_argument("--timeout", type=int, default=600)
         if cmd == "dsh-run":

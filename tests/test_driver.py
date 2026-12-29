@@ -10,6 +10,7 @@ from unittest.mock import patch
 class Dsh(unittest.TestCase):
     def test_confirm_dialog_describes_derived_requests_and_storage(self):
         from argparse import ArgumentParser
+
         from docspec import driver
 
         parser = ArgumentParser()
