@@ -8,6 +8,33 @@ from unittest.mock import patch
 
 
 class Dsh(unittest.TestCase):
+    def test_title_overlay_is_outside_the_cwd_and_transient_even_on_failure(self):
+        from docspec import driver
+
+        paths = []
+
+        def inspect(args, *, cwd, input, **kw):
+            self.assertEqual(args[1:3], ["headless", "--patch"])
+            self.assertEqual(
+                args[4:], ["--permission-mode", "read-only", "--approval-policy", "never", "-"]
+            )
+            self.assertEqual(list(Path(cwd).iterdir()), [])
+            overlay = Path(args[3])
+            self.assertNotEqual(overlay.parent, Path(cwd))
+            self.assertEqual(overlay.read_bytes(), b"- id: session-title-llm\n  disabled: true\n")
+            self.assertEqual(input, b"test prompt")
+            paths.append(overlay)
+            raise FileNotFoundError("incompatible")
+
+        with (
+            patch("shutil.which", return_value="/example/dsh"),
+            patch("subprocess.run", side_effect=inspect) as proc,
+        ):
+            with self.assertRaises(FileNotFoundError):
+                driver.run("test prompt", confirm=True, no_title=True)
+            proc.assert_called_once()
+        self.assertFalse(paths[0].exists())
+
     def test_confirm_dialog_describes_derived_requests_and_storage(self):
         from argparse import ArgumentParser
 
@@ -18,6 +45,7 @@ class Dsh(unittest.TestCase):
         driver.register(sub)
         for name in ("dsh-run", "dsh-extract", "dsh-bench"):
             help_text = sub.choices[name].format_help()
+            self.assertIn("--no-title", help_text)
             for term in ("标题", "会话", "留存", "路由"):
                 self.assertIn(term, help_text)
 
@@ -83,6 +111,8 @@ class Batch(unittest.TestCase):
             with patch.object(driver, "run", return_value="done") as fake:
                 with self.assertRaises(ValueError):
                     driver.batch(lab, "modelB", "config", True)
+                with self.assertRaises(ValueError):
+                    driver.batch(lab, "model", "config", True, no_title=True)
                 fake.assert_not_called()
                 driver.batch(lab, "model", "config", True)
                 fake.assert_called_once()
