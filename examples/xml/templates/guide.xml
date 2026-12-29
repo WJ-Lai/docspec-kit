@@ -1,0 +1,18 @@
+<topic>
+  <title>查看归集队列</title>
+  <body>
+    <p>在雾谷云的“归集”页面打开“队列”，查看各队列待处理的文件量。</p>
+    <table>
+      <title>归集队列的显示字段</title>
+      <thead>
+        <row><entry>字段</entry><entry>含义</entry><entry>示例</entry></row>
+      </thead>
+      <tbody>
+        <row><entry>队列编号</entry><entry>区分归集队列的标识符</entry><entry><code>Q-73108</code></entry></row>
+        <row><entry>待处理文件数</entry><entry>尚未归集的文件总数</entry><entry>16,400 个</entry></row>
+        <row><entry>待处理容量</entry><entry>尚未归集的文件总大小</entry><entry>18 GB</entry></row>
+      </tbody>
+    </table>
+    <p>选择队列编号，查看待处理文件的名称和来源目录。</p>
+  </body>
+</topic>

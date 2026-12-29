@@ -1,0 +1,124 @@
+{
+  "cases": [
+    {
+      "id": "WG01",
+      "template": "guide",
+      "format": "xml",
+      "kind": "quantity_group",
+      "before": "",
+      "bad": "<topic><title>查看巡检结果</title><body><p>本次共核对 43168 份清单。</p></body></topic>",
+      "good": "<topic><title>查看巡检结果</title><body><p>本次共核对 43,168 份清单。</p></body></topic>",
+      "target": "43168"
+    },
+    {
+      "id": "WG02",
+      "template": "practice",
+      "format": "xml",
+      "kind": "quantity_group",
+      "before": "<topic><title>核实归还数量</title><body><p>打开归还单 <code>F-75421</code>。</p></body></topic>",
+      "bad": "<topic><title>核实归还数量</title><body><p>打开归还单 <code>F-75421</code>。</p><p>核对已归还的 62934 件样品。</p></body></topic>",
+      "good": "<topic><title>核实归还数量</title><body><p>打开归还单 <code>F-75421</code>。</p><p>核对已归还的 62,934 件样品。</p></body></topic>",
+      "target": "62934"
+    },
+    {
+      "id": "WG03",
+      "template": "practice",
+      "format": "xml",
+      "kind": "unit_gap",
+      "before": "",
+      "bad": "<topic><title>分配缓冲空间</title><body><p>为每个采样分区预留 27GB 空间。</p></body></topic>",
+      "good": "<topic><title>分配缓冲空间</title><body><p>为每个采样分区预留 27 GB 空间。</p></body></topic>",
+      "target": "27GB"
+    },
+    {
+      "id": "WG04",
+      "template": "guide",
+      "format": "xml",
+      "kind": "unit_gap",
+      "before": "",
+      "bad": "<topic><title>查看封面大小</title><body><p>预览配置为 <code>THUMB-1MB</code>，原图大小为 13MB。</p></body></topic>",
+      "good": "<topic><title>查看封面大小</title><body><p>预览配置为 <code>THUMB-1MB</code>，原图大小为 13 MB。</p></body></topic>",
+      "target": "13MB"
+    },
+    {
+      "id": "WG05",
+      "template": "guide",
+      "format": "xml",
+      "kind": "caption_end",
+      "before": "",
+      "bad": "<topic><title>检查分流方向</title><body><fig><title>出口与分流方向。</title><image href=\"exit.svg\" alt=\"来件从北侧出口转往二号传送带\"></image></fig></body></topic>",
+      "good": "<topic><title>检查分流方向</title><body><fig><title>出口与分流方向</title><image href=\"exit.svg\" alt=\"来件从北侧出口转往二号传送带\"></image></fig></body></topic>",
+      "target": "。"
+    },
+    {
+      "id": "WG06",
+      "template": "guide",
+      "format": "xml",
+      "kind": "caption_end",
+      "before": "",
+      "bad": "<topic><title>查看颜色含义</title><body><table><title>标签颜色对照：</title><thead><row><entry>颜色</entry><entry>含义</entry></row></thead><tbody><row><entry>青色</entry><entry>已复核</entry></row></tbody></table></body></topic>",
+      "good": "<topic><title>查看颜色含义</title><body><table><title>标签颜色对照</title><thead><row><entry>颜色</entry><entry>含义</entry></row></thead><tbody><row><entry>青色</entry><entry>已复核</entry></row></tbody></table></body></topic>",
+      "target": "："
+    },
+    {
+      "id": "WG07",
+      "template": "practice",
+      "format": "xml",
+      "kind": "heading_end",
+      "before": "",
+      "bad": "<topic><title>在发车前确认清单！</title><body><p>打开当班清单，对照车辆编号。</p></body></topic>",
+      "good": "<topic><title>在发车前确认清单</title><body><p>打开当班清单，对照车辆编号。</p></body></topic>",
+      "target": "！"
+    },
+    {
+      "id": "WG08",
+      "template": "practice",
+      "format": "xml",
+      "kind": "time_colon",
+      "before": "",
+      "bad": "<topic><title>核对轮班时间</title><body><p>夜班交接于 23：08 开始。</p></body></topic>",
+      "good": "<topic><title>核对轮班时间</title><body><p>夜班交接于 23:08 开始。</p></body></topic>",
+      "target": "23：08"
+    },
+    {
+      "id": "WG09",
+      "template": "guide",
+      "format": "xml",
+      "kind": "xml_attr",
+      "before": "",
+      "bad": "<topic><title>定位转接站</title><body><fig><title>转接站位置</title><image href=\"post.svg\"></image></fig></body></topic>",
+      "good": "<topic><title>定位转接站</title><body><fig><title>转接站位置</title><image href=\"post.svg\" alt=\"转接站位于东门旁\"></image></fig></body></topic>",
+      "target": "<image href=\"post.svg\">"
+    },
+    {
+      "id": "WG10",
+      "template": "guide",
+      "format": "xml",
+      "kind": "xml_attr",
+      "before": "",
+      "bad": "<topic><title>识别锁定标记</title><body><fig><title>锁定的卷宗</title><image href=\"\" alt=\"卷宗名称前显示锁形标记\"></image></fig></body></topic>",
+      "good": "<topic><title>识别锁定标记</title><body><fig><title>锁定的卷宗</title><image href=\"lock.svg\" alt=\"卷宗名称前显示锁形标记\"></image></fig></body></topic>",
+      "target": "<image href=\"\" alt=\"卷宗名称前显示锁形标记\">"
+    },
+    {
+      "id": "WG11",
+      "template": "practice",
+      "format": "xml",
+      "kind": "forbid",
+      "before": "<topic><title>复核借阅期限</title><body><p>打开“借阅簿”。</p></body></topic>",
+      "bad": "<topic><title>复核借阅期限</title><body><p>打开“借阅簿”。</p><p>按到期日排序，轻松查找即将到期的借阅单。</p></body></topic>",
+      "good": "<topic><title>复核借阅期限</title><body><p>打开“借阅簿”。</p><p>按到期日排序，查找即将到期的借阅单。</p></body></topic>",
+      "target": "轻松"
+    },
+    {
+      "id": "WG12",
+      "template": "practice",
+      "format": "xml",
+      "kind": "heading_end",
+      "before": "",
+      "bad": "<topic><title>检查暂存目录</title><body><section><title>确认目录权限：</title><p>查看当前账号是否具有读取权限。</p></section></body></topic>",
+      "good": "<topic><title>检查暂存目录</title><body><section><title>确认目录权限</title><p>查看当前账号是否具有读取权限。</p></section></body></topic>",
+      "target": "："
+    }
+  ]
+}
