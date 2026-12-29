@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>DocSpec Kit · 资料设计练习</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6f0;color:#19383a;font:16px/1.7 system-ui,sans-serif}
+main{max-width:1080px;padding:0 4%;margin:auto;overflow-wrap:anywhere}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header,footer{font-size:14px;padding:21px 0;color:#476064}header b{font:700 17px/1.4 ui-monospace,monospace;letter-spacing:.02em;color:#0c514c}
+aside{color:#f4faf6;background:#104944;padding:clamp(20px,4vw,42px);border-radius:18px;position:relative;overflow:hidden}
+aside:after{position:absolute;content:"";inset:0 0 0 62%;background-image:linear-gradient(#8dcabe1a 1px,transparent 1px),linear-gradient(90deg,#8dcabe1a 1px,transparent 1px);background-size:21px 21px;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000)}
+h1{font-size:clamp(26px,4vw,41px);line-height:1.32;margin:11px 0;letter-spacing:-.02em}
+h2{font-size:22px;line-height:1.5;margin:12px 0 3px}
+p{margin:.45em 0 .95em}aside p{max-width:39em;color:#dfede9}small{font-weight:600;font-size:14px;color:#386661}aside small{color:#b5e6d8}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+article{display:flex;flex-direction:column;padding:clamp(18px,3vw,27px);background:#fff;border-radius:16px;border:1px solid #dbe0da}
+article p{color:#405557;flex:1}strong{color:#90461a;white-space:nowrap;font-variant-numeric:tabular-nums}
+a{display:inline-block;color:#0e5d55;font-weight:700;text-underline-offset:5px}
+a:focus-visible{outline:3px solid #dc9034;outline-offset:4px}
+a:hover{color:#89380b}aside a{padding:9px 17px;background:#d4f4bb;color:#0c4238;border-radius:9px;text-decoration:none}
+aside a:hover{background:white;color:#104944}.line span{font:600 14px ui-monospace,monospace;color:#6a7475}
+footer{align-items:flex-start;border-top:1px solid #cdd5cf;margin:24px 0}footer p{max-width:50em;margin:0}
+@media(max-width:700px){section{grid-template-columns:1fr}header{padding:15px 0;gap:0 12px}aside p{font-size:15px}h2{font-size:20px}}
+</style></head><body><main>
+<header><b>DocSpec Kit</b><span>离线练习　/　虚构材料</span></header>
+<aside><small>第一次使用 · 建议从增行开始</small>
+<h1>给两列表格加一行</h1>
+<p>范文有三列，原表只有两列。试着批准新行，拒绝顺手改写的句子，再核对哪些文字会留下。所有正文改动由你决定。</p>
+<a href="quickstart/index.html">开始增行练习　→</a></aside>
+<section aria-label="逐项验证">
+<article><div class="line"><small>写作规范</small><span>01</span></div>
+<h2>规则漏掉了什么</h2>
+<p>这份单位检查只列了 GB 和 MB，遇到 2TB 会怎样？演示试跑通过 <strong>$first</strong> 对正误例。另看两份合规稿有没有被打扰。</p>
+<div><a href="quickstart/trial/trial.html">查看正误例与例外</a></div></article>
+<article><div class="line"><small>XML 资料设计</small><span>02</span></div>
+<h2>读原文，还是读提炼包</h2>
+<p>分别查看两列表格增行和新建最佳实践的逐处差异。早期提案的检查通过 <strong>$second</strong> 对正误例。这个数字只评检查器。</p>
+<div><a href="xml/index.html">对照两种写法</a></div></article>
+<article><div class="line"><small>减少打扰</small><span>03</span></div>
+<h2>标题里的数字也要改吗</h2>
+<p>只收窄检查范围，被提醒的合规稿从 <strong>$base</strong> 变为 <strong>$scoped</strong>。两轮正误例通过数$paired。可以逐题看原稿。</p>
+<div><a href="accuracy/index.html">检查三套配置</a></div></article>
+<article><div class="line"><small>存量文档</small><span>04</span></div>
+<h2>只回传变化的行</h2>
+<p>四题两组共 <strong>$exact</strong> 份与参照稿逐字一致。只回变化行时答复字符少 <strong>$output</strong>，输入变长，合计少 <strong>$total</strong>。没有测费用和用时。</p>
+<div><a href="edits/index.html">核对八份评审稿</a></div></article>
+</section>
+<footer><b>练习边界</b><p>页面使用留存答复和本地检查结果。没有调用模型或连接 IDP，不会自动合入。这里没有企业规范、实际退回率或模型写作优势的证明。实际使用请另建工作区。</p></footer>
+</main></body></html>

@@ -8,6 +8,14 @@
 
 ## 不用公司资料，先看效果
 
+**一次生成全部四份练习**，只需在软件目录运行一条命令，打开 `../docspec-tour/index.html`。页面从重放记录计算各项结果，正文保持待审状态。
+
+```sh
+python3 examples/tour.py ../docspec-tour
+```
+
+如果只想练习逐处审批，可单独运行下面这条命令。
+
 ```sh
 python3 docspec.py preview ../try-docspec
 ```
