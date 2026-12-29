@@ -162,6 +162,7 @@ def create(work: Path):
             allow_lines=None,
             insert_after=None,
             table_row_after=line,
+            edits_only=False,
             keep_xml_structure=False,
             max_chars=None,
         )

@@ -152,6 +152,51 @@ def _document(pack, candidate, template, original, fmt):
     )
 
 
+def _controls(pack, rows, cases):
+    """Check already acceptable drafts separately. Silence can mean no coverage."""
+    seen = {r["id"] for r in cases}
+    used = {(r["template"], r["format"], _lf(r["good"]).strip()) for r in cases}
+    examples = {
+        (x["format"], _lf(x[side]).strip())
+        for rule in pack["rules"]
+        for x in rule.get("examples", [])
+        for side in ("bad", "good")
+    }
+    controls = []
+    for c in rows:
+        require(
+            isinstance(c, dict)
+            and set(c) == {"id", "format", "kind", "template", "before", "good", "why"}
+            and all(plain(c[k]) for k in c if k != "before")
+            and isinstance(c["before"], str),
+            "合规稿需有 id、format、kind、template、before、good 和保留理由 why",
+        )
+        fmt = c["format"]
+        require(fmt in ("md", "xml") and c["kind"] in _SUPPORTED, "合规稿的检查类别或格式无效")
+        old, text = _lf(c["before"]), _lf(c["good"])
+        key = (c["template"], fmt, text.strip())
+        require(
+            c["id"] not in seen and key not in used and key[1:] not in examples and text != old,
+            "题号或合规稿重复，沿用了提炼样例，或没有新增内容",
+        )
+        seen.add(c["id"])
+        used.add(key)
+        if old:
+            review._validate(old, fmt)
+        review._validate(text, fmt)
+        rules = lint.for_format(pipeline.select(pack, c["template"]), fmt)
+        names = [r["id"] for r in rules if _name(r) == c["kind"]]
+        result = lint.compare(old, text, rules, fmt)
+        require(all(h["id"] != "XML_PARSE" for h in result["new"]), "合规稿 XML 不受支持")
+        controls.append({**c, "coverage": names, "new": result["new"], "history": result["historical"]})
+    return controls, dict(
+        total=len(controls),
+        uncovered=sum(not row["coverage"] for row in controls),
+        flagged=sum(bool(row["new"]) for row in controls),
+        alerts=sum(len(row["new"]) for row in controls),
+    )
+
+
 def run(work, out, *, candidate=None, template=None, original=None, fmt=None, cases=None):
     work, out = Path(work), Path(out)
     assert_output(work, out)
@@ -175,9 +220,14 @@ def run(work, out, *, candidate=None, template=None, original=None, fmt=None, ca
     )
     if cases:
         obj = get_json(cases)
-        rows = obj.get("cases")
+        rows = obj.get("cases", [])
+        controls = obj.get("controls", [])
         require(
-            set(obj) == {"cases"} and isinstance(rows, list) and rows, "需要包含非空 cases 数组的对象"
+            set(obj) <= {"cases", "controls"}
+            and isinstance(rows, list)
+            and isinstance(controls, list)
+            and (rows or controls),
+            "需要包含非空 cases 或 controls 数组的对象",
         )
         seen = set()
         questions = set()
@@ -191,7 +241,10 @@ def run(work, out, *, candidate=None, template=None, original=None, fmt=None, ca
                 result["reason"] = "本批重复错误稿，不重复计分"
             questions.add(content)
             report["cases"].append(result)
-        report["passed"] = sum(r["pass"] for r in report["cases"])
+        if rows:
+            report["passed"] = sum(r["pass"] for r in report["cases"])
+        if controls:
+            report["controls"], report["control_summary"] = _controls(pack, controls, report["cases"])
     if candidate:
         report["document"] = _document(pack, candidate, template, original, fmt)
     html = render(report)
@@ -229,13 +282,17 @@ def _main(args):
     )
     if r["cases"]:
         print(f"独立用例通过 {r['passed']} / {len(r['cases'])}。未验证全套规范。")
+    control = r.get("control_summary")
+    if control:
+        print(_summary(control))
     if r["document"]:
         i = r["document"]["result"]
         print(
             f"拟稿新增 {len(i['new'])} 处，历史 {len(i['historical'])} 处。没有标准答案，不能计算准确率。"
         )
     print("只读试跑结果", args.out / "trial.html")
-    return int(r["passed"] is not None and r["passed"] != len(r["cases"]))
+    failed = r["passed"] is not None and r["passed"] != len(r["cases"])
+    return int(failed or bool(control and (control["flagged"] or control["uncovered"])))
 
 
 _STYLE = """
@@ -293,6 +350,34 @@ def _report_doc(doc):
     return "".join(parts)
 
 
+def _summary(s):
+    return (
+        f"合规稿被提醒 {s['flagged']} / {s['total']} 篇，新增提醒 {s['alerts']} 处，"
+        f"所选类别未覆盖 {s['uncovered']} 篇。仅靠合规稿不能判断漏报。"
+    )
+
+
+def _control_report(report):
+    body = [
+        f"<h2>合规稿复查</h2><p>{_summary(report['control_summary'])}</p>",
+        "<p>列出启用的同类检查编号。范围、例外和保留理由须人工核对。下列合规判断由出题人提供。</p>",
+    ]
+    for r in report["controls"]:
+        marked = r["new"] or not r["coverage"]
+        label = escape("、".join(r["coverage"]) or "未覆盖此类检查")
+        body.append(
+            f"<details{' open' if marked else ''}><summary>{escape(r['id'])}　{r['kind']}　"
+            f"新增 {len(r['new'])} 处　{label}</summary>"
+            f"<p>{escape(r['template'])} / {r['format']}　{escape(r['why'])}</p>"
+            f"<small>原稿</small><pre>{escape(r['before']) or '（空）'}</pre>"
+            f"<small>合规稿</small><pre>{escape(r['good'])}</pre>" + _evidence(r["new"])
+        )
+        if r["history"]:
+            body.append("<small>历史问题</small>" + _evidence(r["history"]))
+        body.append("</details>")
+    return "".join(body)
+
+
 def render(report):
     name = "提案" if report["stage"] == "proposal" else "便携写作包"
     body = []
@@ -313,6 +398,8 @@ def render(report):
                             c[k + "_history"]
                         )
             body.append(f"<details{'' if c['pass'] else ' open'}>{details}</details>")
+    if report.get("controls"):
+        body.append(_control_report(report))
     if report["document"]:
         body.append(_report_doc(report["document"]))
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
