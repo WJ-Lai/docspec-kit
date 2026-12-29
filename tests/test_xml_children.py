@@ -100,7 +100,6 @@ class Children(unittest.TestCase):
             "<fig/>",
             "<fig><image/><title/></fig>",
             "<fig><box><title/></box><image/></fig>",
-            "<fig><title/><title/><image/></fig>",
             "<fig><![CDATA[<title/>]]><image/></fig>",
         ):
             self.assertEqual(len(hits(bad)), 1)
@@ -108,6 +107,9 @@ class Children(unittest.TestCase):
             self.assertEqual((issue["line"], issue["column"]), (1, 1))
             self.assertEqual((issue["probe"], issue["severity"]), ("xml_children", "warning"))
             self.assertIn("image", issue["suggestion"])
+        extra = "<fig><title/><title/><image/></fig>"
+        self.assertEqual(hits(extra)[0]["column"], extra.rindex("<title/>") + 1)
+        self.assertEqual(hits("<fig>\n<title/>\n<title/>\n<image/></fig>")[0]["line"], 3)
         bad = "<fig/>"
         self.assertFalse(lint.lint(bad, [], "xml"))
         self.assertFalse(lint.lint(bad, [rule()], "md"))

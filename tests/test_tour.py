@@ -2,6 +2,7 @@
 
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,11 @@ class TourTests(unittest.TestCase):
     def test_from_another_directory(self):
         self.command(self.out, 0)
         page = (self.out / "index.html").read_text(encoding="utf8")
+        landing = (self.out / "quickstart/index.html").read_text(encoding="utf8")
+        example = re.search(r"<code>(python3 docspec\.py apply [^<]*)</code>", landing)[1]
+        command = shlex.split(example.replace("DEMO", str(self.out / "quickstart")))
+        self.assertEqual(command[3], str(self.out / "quickstart"))
+        self.assertEqual(command[-1], str(self.out / "quickstart") + "/decisions.approved.json")
         self.assertNotIn(str(self.temp), page)
         self.assertNotIn("<script", page)
         links = re.findall(r'href="([^"]+)"', page)
