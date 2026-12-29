@@ -6,6 +6,7 @@ No string from a document or model becomes executable. A miss never certifies co
 import re
 import string
 from functools import lru_cache
+from html.entities import html5
 
 from .common import require
 
@@ -116,7 +117,21 @@ def _group_digits(digits):
     return digits[:first] + "".join("," + digits[i : i + 3] for i in range(first, len(digits), 3))
 
 
-def hits(text, op, heading, punctuation):
+def _markup(text, index, symbol):
+    if symbol == "!" and text.startswith("![", index):
+        return "]" in text[index + 2 : index + 1026]
+    if symbol == ";":
+        match = re.search(
+            r"&(#(?:[0-9]{1,8}|[xX][0-9a-fA-F]{1,8})|[A-Za-z][0-9A-Za-z]{1,31});$",
+            text[max(index - 34, 0) : index + 1],
+        )
+        return bool(match and (match[1].startswith("#") or match[1] + ";" in html5))
+    if symbol == ".":
+        return text.startswith("...", index) or (index >= 2 and text[index - 2 : index + 1] == "...")
+    return False
+
+
+def hits(text, op, heading, punctuation, *, markdown=False):
     """Yield offsets and display-only proposals, never replacement operations."""
     kind = op["kind"]
     if kind == "heading_end":
@@ -129,6 +144,7 @@ def hits(text, op, heading, punctuation):
             left = text[max(0, m.start() - 150) : m.start()]
             right = text[m.end() : m.end() + 24]
             if _standalone_default(left, right):
+                yield m.start(), m.end(), None
                 continue
             if _NOT_AMOUNT.search(left) or re.search(r"[A-Za-z0-9\]]:$", left):
                 continue
@@ -145,8 +161,12 @@ def hits(text, op, heading, punctuation):
             left = text[max(0, m.start() - 32) : m.start()]
             suffix = text[m.end() : m.end() + 20]
             if _standalone_default(left, suffix):
+                yield m.start(), m.end(), None
                 continue
-            if re.match(r"(?:\.[A-Za-z0-9]|\\|/(?!(?:s|min|h)(?![A-Za-z0-9_])))", suffix):
+            escaped = markdown and re.match(r"\\[~\]\[(){}*.,!?]", suffix)
+            if not escaped and re.match(
+                r"(?:\.[A-Za-z0-9]|\\|/(?!(?:s|min|h)(?![A-Za-z0-9_])))", suffix
+            ):
                 continue
             assigned = re.search(r"[A-Za-z0-9._-]\s*=\s*$", left)
             if not _NOT_AMOUNT.search(left) and (not assigned or _MEASUREMENT.search(left)):
@@ -160,4 +180,6 @@ def hits(text, op, heading, punctuation):
             yield m.start(), m.end(), "核对前后值，改用百分比说明降幅"
     elif kind == "ascii_punct":
         for m in punctuation(op).finditer(text):
+            if markdown and _markup(text, m.start(), m[0]):
+                continue
             yield m.start(), m.end(), "核对是否需要全角标点"

@@ -108,6 +108,7 @@ def _title_text(row):
 def _markdown(source, scan):
     fence = ""
     nested_fence = ""
+    list_column = None
     lines = []
     in_list = False
     nested = {}
@@ -122,7 +123,9 @@ def _markdown(source, scan):
             fence = marker[1]
         elif not row.startswith(("    ", "\t")):
             if row.strip():
-                in_list = bool(_LIST.match(row))
+                bullet = _LIST.match(row)
+                in_list = bool(bullet)
+                list_column = bullet.end() if bullet else None
                 nested_fence = ""
             lines.append(row)
             continue
@@ -135,7 +138,13 @@ def _markdown(source, scan):
                     nested_fence = ""
             elif marker:
                 nested_fence = marker[1]
-            elif _LIST.match(row):
+            elif (bullet := _LIST.match(row)) or (
+                list_column == len(row) - len(row.lstrip(" "))
+                and re.search(_HAN, row)
+                and re.search("[。！？；]$", row.rstrip())
+            ):
+                if bullet:
+                    list_column = bullet.end()
                 nested[n] = row
                 # Test if the line is already inside a multiline literal.
                 lines.append(" ")
@@ -240,7 +249,9 @@ class _Scan:
             visible = headline if probe["kind"] == "heading_end" else plain
             if probe["kind"] in ("unit_gap", "quantity_group"):
                 visible = measured
-            for start, end, suggestion in probes.hits(visible, probe, heading, _pattern):
+            for start, end, suggestion in probes.hits(
+                visible, probe, heading, _pattern, markdown=self.markdown
+            ):
                 sample = plain[max(0, start - 20) : end + 20].strip()
                 self.add(
                     rule,
@@ -250,6 +261,9 @@ class _Scan:
                     re.sub(_BARRIER + "+", "…", sample),
                 )
                 item = self.findings[-1][0]
+                if suggestion is None:
+                    item["verify_value"] = True
+                    suggestion = "先区分配置原值与说明文字。原值按字面保留"
                 item.update(severity="warning", probe=probe["kind"], suggestion=suggestion)
                 if probe["kind"] == "heading_end":
                     self.captions[id(item)] = md_heading.rstrip() or headline
