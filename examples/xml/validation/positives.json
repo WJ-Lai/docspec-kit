@@ -1,0 +1,204 @@
+{
+  "cases": [
+    {
+      "id": "P1",
+      "template": "guide",
+      "format": "xml",
+      "kind": "quantity_group",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例的队列中有 10000 个待处理文件。</p>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例的队列中有 10,000 个待处理文件。</p>\n  </body>\n</topic>\n",
+      "target": "10000"
+    },
+    {
+      "id": "P2",
+      "template": "practice",
+      "format": "xml",
+      "kind": "quantity_group",
+      "before": "",
+      "bad": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <table>\n        <title>当班批次核对示例</title>\n        <thead>\n          <row><entry>投递份数</entry><entry>签收份数</entry></row>\n        </thead>\n        <tbody>\n          <row><entry>648912 份</entry><entry>648,910 份</entry></row>\n        </tbody>\n      </table>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <table>\n        <title>当班批次核对示例</title>\n        <thead>\n          <row><entry>投递份数</entry><entry>签收份数</entry></row>\n        </thead>\n        <tbody>\n          <row><entry>648,912 份</entry><entry>648,910 份</entry></row>\n        </tbody>\n      </table>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "target": "648912"
+    },
+    {
+      "id": "P3",
+      "template": "guide",
+      "format": "xml",
+      "kind": "quantity_group",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <section>\n      <title>查看文件清单</title>\n      <p>选择队列编号。本例的文件清单中共有 9001000 条记录。</p>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <section>\n      <title>查看文件清单</title>\n      <p>选择队列编号。本例的文件清单中共有 9,001,000 条记录。</p>\n    </section>\n  </body>\n</topic>\n",
+      "target": "9001000"
+    },
+    {
+      "id": "P4",
+      "template": "guide",
+      "format": "xml",
+      "kind": "quantity_group",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>文件清单示例</title>\n      <thead>\n        <row><entry>队列编号</entry><entry>清单行数</entry></row>\n      </thead>\n      <tbody>\n        <row><entry><code>Q-12045</code></entry><entry>12046 行</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>文件清单示例</title>\n      <thead>\n        <row><entry>队列编号</entry><entry>清单行数</entry></row>\n      </thead>\n      <tbody>\n        <row><entry><code>Q-12045</code></entry><entry>12,046 行</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+      "target": "12046"
+    },
+    {
+      "id": "P5",
+      "template": "guide",
+      "format": "xml",
+      "kind": "quantity_group",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例中，待归集的文件包括 53781 张图片。</p>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例中，待归集的文件包括 53,781 张图片。</p>\n  </body>\n</topic>\n",
+      "target": "53781"
+    },
+    {
+      "id": "P6",
+      "template": "guide",
+      "format": "xml",
+      "kind": "unit_gap",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>示例队列的待处理容量为 512MB。</p>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>示例队列的待处理容量为 512 MB。</p>\n  </body>\n</topic>\n",
+      "target": "512MB"
+    },
+    {
+      "id": "P7",
+      "template": "guide",
+      "format": "xml",
+      "kind": "unit_gap",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <section>\n      <title>查看待处理容量</title>\n      <table>\n        <title>各队列的待处理容量</title>\n        <thead>\n          <row><entry>队列编号</entry><entry>待处理容量</entry></row>\n        </thead>\n        <tbody>\n          <row><entry><code>Q-82445</code></entry><entry>2TB</entry></row>\n        </tbody>\n      </table>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <section>\n      <title>查看待处理容量</title>\n      <table>\n        <title>各队列的待处理容量</title>\n        <thead>\n          <row><entry>队列编号</entry><entry>待处理容量</entry></row>\n        </thead>\n        <tbody>\n          <row><entry><code>Q-82445</code></entry><entry>2 TB</entry></row>\n        </tbody>\n      </table>\n    </section>\n  </body>\n</topic>\n",
+      "target": "2TB"
+    },
+    {
+      "id": "P8",
+      "template": "guide",
+      "format": "xml",
+      "kind": "unit_gap",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>打开“队列”，查看待处理容量。本例中，待处理文件共占用 10GB。</p>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>打开“队列”，查看待处理容量。本例中，待处理文件共占用 10 GB。</p>\n  </body>\n</topic>\n",
+      "target": "10GB"
+    },
+    {
+      "id": "P9",
+      "template": "practice",
+      "format": "xml",
+      "kind": "time_colon",
+      "before": "",
+      "bad": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 00：05 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 00:05 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "target": "00：05"
+    },
+    {
+      "id": "P10",
+      "template": "guide",
+      "format": "xml",
+      "kind": "time_colon",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>队列查看记录</title>\n      <thead>\n        <row><entry>查看时刻</entry><entry>待处理容量</entry></row>\n      </thead>\n      <tbody>\n        <row><entry>23：59</entry><entry>7 GB</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>队列查看记录</title>\n      <thead>\n        <row><entry>查看时刻</entry><entry>待处理容量</entry></row>\n      </thead>\n      <tbody>\n        <row><entry>23:59</entry><entry>7 GB</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+      "target": "23：59"
+    },
+    {
+      "id": "P11",
+      "template": "practice",
+      "format": "xml",
+      "kind": "time_colon",
+      "before": "",
+      "bad": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 08:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <p>本例中，核对人员在 08：07 打开“回执簿”。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 08:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <p>本例中，核对人员在 08:07 打开“回执簿”。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "target": "08：07"
+    },
+    {
+      "id": "P12",
+      "template": "guide",
+      "format": "xml",
+      "kind": "forbid",
+      "before": "",
+      "bad": "<topic>\n  <title>轻松查看归集队列</title>\n  <body>\n    <p>在“归集”页面打开“队列”，查看队列编号。</p>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>在“归集”页面打开“队列”，查看队列编号。</p>\n  </body>\n</topic>\n",
+      "target": "轻松"
+    },
+    {
+      "id": "P13",
+      "template": "practice",
+      "format": "xml",
+      "kind": "forbid",
+      "before": "",
+      "bad": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <p>这样可以轻松对照同一批次的两项数据。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <p>这样可以对照同一批次的两项数据。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "target": "轻松"
+    },
+    {
+      "id": "P14",
+      "template": "guide",
+      "format": "xml",
+      "kind": "forbid",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>查看文件信息的操作</title>\n      <thead>\n        <row><entry>操作</entry><entry>用途</entry></row>\n      </thead>\n      <tbody>\n        <row><entry>选择队列编号</entry><entry>轻松查看文件名称和来源目录</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>查看文件信息的操作</title>\n      <thead>\n        <row><entry>操作</entry><entry>用途</entry></row>\n      </thead>\n      <tbody>\n        <row><entry>选择队列编号</entry><entry>查看文件名称和来源目录</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+      "target": "轻松"
+    },
+    {
+      "id": "P15",
+      "template": "guide",
+      "format": "xml",
+      "kind": "xml_attr",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <fig>\n      <title>队列字段示意图</title>\n      <image href=\"images/queue-fields.png\"/>\n    </fig>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <fig>\n      <title>队列字段示意图</title>\n      <image href=\"images/queue-fields.png\" alt=\"队列列表中的编号、待处理文件数和待处理容量\"/>\n    </fig>\n  </body>\n</topic>\n",
+      "target": "<image href=\"images/queue-fields.png\"/>"
+    },
+    {
+      "id": "P16",
+      "template": "practice",
+      "format": "xml",
+      "kind": "xml_attr",
+      "before": "",
+      "bad": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <fig>\n        <title>当班批次的份数对照</title>\n        <image alt=\"同一批次的签收份数与投递份数\"/>\n      </fig>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <fig>\n        <title>当班批次的份数对照</title>\n        <image alt=\"同一批次的签收份数与投递份数\" href=\"images/receipt-counts.png\"/>\n      </fig>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "target": "<image alt=\"同一批次的签收份数与投递份数\"/>"
+    },
+    {
+      "id": "P17",
+      "template": "guide",
+      "format": "xml",
+      "kind": "heading_end",
+      "before": "",
+      "bad": "<topic>\n  <title>如何查看归集队列？</title>\n  <body>\n    <p>在“归集”页面打开“队列”。</p>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>如何查看归集队列</title>\n  <body>\n    <p>在“归集”页面打开“队列”。</p>\n  </body>\n</topic>\n",
+      "target": "？"
+    },
+    {
+      "id": "P18",
+      "template": "practice",
+      "format": "xml",
+      "kind": "heading_end",
+      "before": "",
+      "bad": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>筛选当班回执：</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>筛选当班回执</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "target": "："
+    },
+    {
+      "id": "P19",
+      "template": "guide",
+      "format": "xml",
+      "kind": "caption_end",
+      "before": "",
+      "bad": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <fig>\n      <title>归集队列的字段。</title>\n      <image href=\"images/queue-fields.png\" alt=\"队列列表中的编号、待处理文件数和待处理容量\"/>\n    </fig>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <fig>\n      <title>归集队列的字段</title>\n      <image href=\"images/queue-fields.png\" alt=\"队列列表中的编号、待处理文件数和待处理容量\"/>\n    </fig>\n  </body>\n</topic>\n",
+      "target": "。"
+    },
+    {
+      "id": "P20",
+      "template": "practice",
+      "format": "xml",
+      "kind": "caption_end",
+      "before": "",
+      "bad": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <table>\n        <title>核对结果示例：</title>\n        <thead>\n          <row><entry>投递份数</entry><entry>签收份数</entry></row>\n        </thead>\n        <tbody>\n          <row><entry>87 份</entry><entry>87 份</entry></row>\n        </tbody>\n      </table>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "good": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <table>\n        <title>核对结果示例</title>\n        <thead>\n          <row><entry>投递份数</entry><entry>签收份数</entry></row>\n        </thead>\n        <tbody>\n          <row><entry>87 份</entry><entry>87 份</entry></row>\n        </tbody>\n      </table>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+      "target": "："
+    }
+  ]
+}

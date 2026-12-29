@@ -1,0 +1,1047 @@
+{
+  "part-0001": {
+    "notes": "局部提示只覆盖 p、entry 中部分数量分组、容量单位紧贴数值和时刻全角冒号问题。需人工区分实际数量、时刻、持续时长和未标记的机器值，核对其余格式及原值。",
+    "rules": [
+      {
+        "check": {
+          "kind": "manual",
+          "probe": {
+            "kind": "quantity_group",
+            "min_digits": 5
+          },
+          "xml_in": [
+            "p",
+            "entry"
+          ]
+        },
+        "examples": [
+          {
+            "bad": "<topic><p>共 12345 条记录。</p></topic>",
+            "format": "xml",
+            "good": "<topic><p>共 12,345 条记录。</p></topic>"
+          }
+        ],
+        "exceptions": "标识符、路径及其他机器值逐字保留，code 内部字符和 XML 属性值不适用。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "正文中表示数量的五位及以上十进制整数，必须从右向左每三位用半角逗号分组",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中表示数量的五位及以上十进制整数。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "表示数量的五位及以上十进制整数必须从右向左每三位用半角逗号分组。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "标识符、路径及其他机器值逐字保留，code 内部字符和 XML 属性值不适用。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "四位及以下整数不分组。",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中表示数量的四位及以下十进制整数。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "表示数量的四位及以下整数不分组。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "probe": {
+            "kind": "unit_gap",
+            "units": [
+              "MB",
+              "GB",
+              "TB"
+            ]
+          },
+          "xml_in": [
+            "p",
+            "entry"
+          ]
+        },
+        "examples": [
+          {
+            "bad": "<topic><p>容量为 16GB。</p></topic>",
+            "format": "xml",
+            "good": "<topic><p>容量为 16 GB。</p></topic>"
+          }
+        ],
+        "exceptions": "标识符、路径及其他机器值逐字保留，code 内部字符和 XML 属性值不适用。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "正文中的数值与容量单位 MB、GB、TB 之间必须留有空隙，空隙宽度不限。",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中以 MB、GB、TB 表示的容量。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "数值与容量单位 MB、GB、TB 之间必须留有空隙，宽度不限。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "标识符、路径及其他机器值逐字保留，code 内部字符和 XML 属性值不适用。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "百分号紧随数值。",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中的百分数。",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "将百分号紧接在数值后。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "持续时长按原有单位表述。机器值逐字保留，code 内部字符和 XML 属性值不适用。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "正文中的时刻采用 24 小时制",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中的时刻。",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "时刻采用 24 小时制。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "持续时长按原有单位表述。机器值逐字保留，code 内部字符和 XML 属性值不适用。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "小时和分钟各写两位",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中的时刻。",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "时刻的小时和分钟各写两位。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "probe": {
+            "kind": "time_colon"
+          },
+          "xml_in": [
+            "p",
+            "entry"
+          ]
+        },
+        "examples": [
+          {
+            "bad": "<topic><p>于 09：30 启动。</p></topic>",
+            "format": "xml",
+            "good": "<topic><p>于 09:30 启动。</p></topic>"
+          }
+        ],
+        "exceptions": "持续时长按原有单位表述。机器值逐字保留，code 内部字符和 XML 属性值不适用。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "小时和分钟各写两位，中间使用半角冒号",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中的时刻。",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "时刻的小时与分钟之间使用半角冒号。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "机器值逐字保留，code 内部字符和 XML 属性值不适用。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "持续时长按原有单位表述。",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中的持续时长。",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "持续时长沿用原有单位。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "标识符、路径及其他机器值必须逐字保留",
+        "scope": "雾谷云 XML 手册中的标识符、路径及其他机器值。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "必须逐字保留标识符、路径及其他机器值。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "标识符、路径及其他机器值必须逐字保留，正文中用 `code` 元素标记。",
+        "scope": "雾谷云 XML 手册 p、entry 说明文字中出现的标识符、路径及其他机器值。",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "在正文中用 code 元素标记标识符、路径及其他机器值。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "其内部字符和 XML 属性值均不适用以上三条，不得因数字分组、单位间隔或时刻格式而改写。",
+        "scope": "雾谷云 XML 手册的 code 内部字符及所有 XML 属性值。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "不得为调整数字分组、单位间隔或时刻格式而改写 code 内部字符或 XML 属性值。"
+      }
+    ]
+  },
+  "part-0002": {
+    "notes": "标题末尾检查所列标点不能穷尽所有符号，普通标题还需人工确认所属元素。禁词检查依赖机器值受到保护，遇到未标记的原样机器值需人工排除。第 4 条后句按该条的最佳实践范围处理，是否扩展到其他手册未说明。",
+    "rules": [
+      {
+        "check": {
+          "kind": "manual",
+          "probe": {
+            "kind": "heading_end",
+            "marks": "。，、；：！？.,;:!?"
+          }
+        },
+        "examples": [
+          {
+            "bad": "<topic><title>创建任务。</title></topic>",
+            "format": "xml",
+            "good": "<topic><title>创建任务</title></topic>"
+          }
+        ],
+        "exceptions": "标题内部可保留必要的标点。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "主题和小节的普通标题（`topic/title`、`section/title`）末尾不得使用标点符号。",
+        "scope": "雾谷云 XML 手册中 topic/title、section/title 的末尾。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "主题和小节的普通标题末尾不得使用标点符号。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "末尾不得使用标点符号。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "标题内部可保留必要的标点。",
+        "scope": "雾谷云 XML 手册中 topic/title、section/title 的内部文字。",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "普通标题内部可保留必要的标点。"
+      },
+      {
+        "check": {
+          "kind": "caption_end",
+          "marks": "。，、；：！？.,;:!?…—～·“”‘’（）《》〈〉【】「」『』〔〕﹏()[]{}-~"
+        },
+        "exceptions": "正文中引用图表的完整句子仍须按语义收尾。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "图题和表题（`fig/title`、`table/title`）末尾不得使用标点符号。",
+        "scope": "雾谷云 XML 手册中 fig/title、table/title 的末尾。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "图题和表题末尾不得使用标点符号。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "正文中引用图表的完整句子仍须按语义收尾。",
+        "scope": "雾谷云 XML 手册正文中引用图或表的完整句子。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "正文中引用图表的完整句子仍须按语义收尾。"
+      },
+      {
+        "check": {
+          "kind": "forbid",
+          "term": "轻松",
+          "xml_in": [
+            "title",
+            "p",
+            "entry"
+          ]
+        },
+        "exceptions": "原样引用的机器值除外。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "标题、段落和表格单元格的作者用语中禁止使用“轻松”一词。",
+        "scope": "雾谷云 XML 手册中 title、p、entry 内的作者用语。",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "标题、段落和表格单元格的作者用语中禁止使用“轻松”。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "原样引用的机器值除外。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "直接写明操作及其结果。原样引用的机器值除外。",
+        "scope": "雾谷云 XML 手册标题、段落和表格单元格中的作者用语。",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "直接写明操作及其结果。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "最佳实践应说明适用条件、操作顺序和结果判据。",
+        "scope": "雾谷云 XML 最佳实践手册。",
+        "severity": "warning",
+        "templates": [
+          "practice"
+        ],
+        "text": "最佳实践应说明适用条件。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "最佳实践应说明适用条件、操作顺序和结果判据。",
+        "scope": "雾谷云 XML 最佳实践手册。",
+        "severity": "warning",
+        "templates": [
+          "practice"
+        ],
+        "text": "最佳实践应说明操作顺序。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "最佳实践应说明适用条件、操作顺序和结果判据。",
+        "scope": "雾谷云 XML 最佳实践手册。",
+        "severity": "warning",
+        "templates": [
+          "practice"
+        ],
+        "text": "最佳实践应说明结果判据。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "只陈述已提供的产品事实",
+        "scope": "雾谷云 XML 最佳实践手册中的产品事实陈述。",
+        "severity": "error",
+        "templates": [
+          "practice"
+        ],
+        "text": "只陈述已提供的产品事实。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "不得添加未经提供的效果保证或处置建议。",
+        "scope": "雾谷云 XML 最佳实践手册中的效果保证。",
+        "severity": "error",
+        "templates": [
+          "practice"
+        ],
+        "text": "不得添加未经提供的效果保证。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "不得添加未经提供的效果保证或处置建议。",
+        "scope": "雾谷云 XML 最佳实践手册中的处置建议。",
+        "severity": "error",
+        "templates": [
+          "practice"
+        ],
+        "text": "不得添加未经提供的处置建议。"
+      }
+    ]
+  },
+  "part-0003": {
+    "notes": "现有检查项无法校验文档类型、良构性、DTD、元素层级及顺序、解析前后值的一致性或局部修改范围。局部增补需与原文和指定插入位置对照，机器值需与给定原值对照。",
+    "rules": [
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "本轮仅接收 XML 文档。",
+        "scope": "雾谷云卷本轮提交的所有手册",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "本轮只提交 XML 文档。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "整篇手册须为良构的 XML。",
+        "scope": "整篇 XML 手册",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "确保整篇手册是良构的 XML。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "唯一根元素 `topic`",
+        "scope": "XML 手册的根元素",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "以 topic 作为唯一根元素。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "唯一根元素 `topic` 内依次放置一个 `title` 和一个 `body`",
+        "scope": "根元素 topic 的子元素数量和顺序",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "在 topic 内先放一个 title，再放一个 body。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "禁止使用 DTD。",
+        "scope": "整篇 XML 手册",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "禁止使用 DTD。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "`body` 可直接包含段落、表格、插图和小节，分别使用 `p`、`table`、`fig`、`section`。",
+        "scope": "安排 body 的直接子元素时",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "可以在 body 下直接放置段落、表格、插图和小节。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "段落、表格、插图和小节，分别使用 `p`、`table`、`fig`、`section`。",
+        "scope": "在 body 中标记段落、表格、插图或小节时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "段落用 p，表格用 table，插图用 fig，小节用 section。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "每个小节以一个 `title` 开头",
+        "scope": "每个小节的开头",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "每个 section 必须以一个 title 开头。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "随后至少放置一个段落、表格或插图。",
+        "scope": "每个 section 中 title 之后的内容",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "小节标题后至少放一个段落、表格或插图。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "`code` 保留机器值的大小写及分隔符。",
+        "scope": "使用 code 表示机器值时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "在 code 中原样保留机器值的大小写和分隔符。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "元素文本中的特殊字符须按 XML 语法转义",
+        "scope": "元素文本含特殊字符时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "按 XML 语法转义元素文本中的特殊字符。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "解析后的值须与原值一致。",
+        "scope": "XML 元素文本的值经过解析后",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "核对元素文本解析后的值，确保与原值一致。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "局部增补只在指定位置插入内容",
+        "scope": "对既有手册做局部增补时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "局部增补时只在指定位置插入内容。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "其余各行逐字保留，包括空白、注释和已有的写作问题。",
+        "scope": "局部增补时原文的其余各行",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "逐字保留其余各行，连同空白、注释和已有的写作问题一并保留。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "其余各行逐字保留，包括已有的写作问题。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "写作规范应用于新增文字。",
+        "scope": "局部增补的新增文字",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "局部增补时对新增文字应用写作规范。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "整篇新建时全文适用。",
+        "scope": "整篇新建的手册",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "新建整篇手册时对全文应用写作规范。"
+      }
+    ]
+  },
+  "part-0004": {
+    "notes": "图表结构、源码排版和原表列序及缩进需人工核对。属性非空检查无法判断路径是否来自给定素材、替代文本是否传达图片关键信息。",
+    "rules": [
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "`table` 内依次放置一个表题 `title`、一个表头 `thead` 和一个表体 `tbody`。",
+        "scope": "XML 手册中的每个表格",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "每个 table 内按顺序放置一个 title、一个 thead 和一个 tbody。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "表头含一行",
+        "scope": "每个表格的表头",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "表头 thead 中放一行。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "表体至少含一行。",
+        "scope": "每个表格的表体",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "表体 tbody 中至少放一行。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "表格行使用 `row`",
+        "scope": "表格中的每一行",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "用 row 标记表格行。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "单元格使用 `entry`。",
+        "scope": "表格中的每个单元格",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "用 entry 标记单元格。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "每行单独占一行",
+        "scope": "每个表格行的源码排版",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "每个表格行在 XML 源文中单独占一行。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "每行的单元格数须与本表表头一致。",
+        "scope": "逐行核对当前表格的列数时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "确保每行的单元格数与本表表头一致。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "续写须沿用原表的列序及缩进",
+        "scope": "续写既有表格时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "续写表格时沿用原表的列序。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "续写须沿用原表的列序及缩进",
+        "scope": "续写既有表格时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "续写表格时沿用原表的缩进。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "table"
+        },
+        "exceptions": "范文列数仅适用于范文本身。",
+        "formats": [
+          "xml"
+        ],
+        "quote": "范文列数仅适用于范文本身。",
+        "scope": "参照范文确定表格列数时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "不得把范文列数作为其他表格的列数要求。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "figure"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "`fig` 内依次放置一个图题 `title` 和一幅图片 `image`。",
+        "scope": "XML 手册中的每个插图容器 fig",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "在 fig 内先放一个图题 title，再放一幅图片 image。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "图和表均按需使用",
+        "scope": "安排 XML 手册内容时",
+        "severity": "warning",
+        "templates": [
+          "*"
+        ],
+        "text": "根据内容需要决定是否使用图和表。"
+      },
+      {
+        "check": {
+          "kind": "manual"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "无素材时不得虚构图片路径。",
+        "scope": "无图片素材时涉及图片路径的内容",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "缺少素材时不得虚构图片路径。"
+      },
+      {
+        "check": {
+          "attr": "href",
+          "kind": "xml_attr",
+          "tag": "image"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "每个 `image` 元素必须同时具有 `href` 和 `alt` 属性。两者去除首尾空白后均不得为空。",
+        "scope": "所有 image 元素的 href 属性",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "每个 image 必须有 href 属性，去除首尾空白后其值不得为空。"
+      },
+      {
+        "check": {
+          "attr": "alt",
+          "kind": "xml_attr",
+          "tag": "image"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "每个 `image` 元素必须同时具有 `href` 和 `alt` 属性。两者去除首尾空白后均不得为空。",
+        "scope": "所有 image 元素的 alt 属性",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "每个 image 必须有 alt 属性，去除首尾空白后其值不得为空。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "figure"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "`href` 保存给定的资源路径",
+        "scope": "填写图片的 href 属性时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "将给定的资源路径写入 href。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "figure"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "`alt` 描述图片表达的关键信息。",
+        "scope": "填写图片的 alt 属性时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "在 alt 中描述图片表达的关键信息。"
+      },
+      {
+        "check": {
+          "kind": "manual",
+          "when": "figure"
+        },
+        "exceptions": "未说明",
+        "formats": [
+          "xml"
+        ],
+        "quote": "图题不能代替 `alt`。",
+        "scope": "为有图题的图片提供替代文本时",
+        "severity": "error",
+        "templates": [
+          "*"
+        ],
+        "text": "不得用图题代替图片的 alt。"
+      }
+    ]
+  },
+  "part-0005": {
+    "advice": [
+      "介绍列表查询时，可在开头用一句话说明从哪个页面打开列表，以及能查到什么。",
+      "当列表中有多项容易混淆的指标时，可用“字段、含义、示例”三列对照说明，给数量和容量分别标明单位。",
+      "如果列表支持查看明细，可在表后说明选择哪个字段，以及打开后能看到哪些信息。"
+    ],
+    "notes": "首项是主题标题，第二项是表题，正文没有独立小节。字段表、示例列及明细操作可按界面和任务取舍，材料未说明模板是否要求固定栏目或表格格式。",
+    "purpose": "指导用户查看各归集队列的待处理文件量，并查找具体文件及其来源。",
+    "quote": "选择队列编号，查看待处理文件的名称和来源目录。",
+    "sections": [
+      "查看归集队列",
+      "归集队列的显示字段"
+    ]
+  },
+  "part-0006": {
+    "advice": [
+      "实践有特定适用范围时，可先交代执行时机、适用对象和需要启用的功能。",
+      "跨记录核对时，可按操作顺序说明先记下哪些数据，再用同一编号筛选对应记录，确保比较的是同一批次。",
+      "在结果确认环节写清比较哪两项数据、如何判断齐全，以及发现差异时要在哪里记录什么。"
+    ],
+    "notes": "首项是主题标题，后两项是正文小节，适用条件写在无标题的引言中。交班安排、功能前提和差异处理可随场景调整，材料未说明模板是否固定要求引言或这两个小节。",
+    "purpose": "帮助投递组在交班前按批次核对回执是否齐全，并记录缺少的份数。",
+    "quote": "打开“回执簿”，按相同的批次编号筛选回执。",
+    "sections": [
+      "在交班前核对投递回执",
+      "核对投递批次",
+      "确认回执是否齐全"
+    ]
+  }
+}

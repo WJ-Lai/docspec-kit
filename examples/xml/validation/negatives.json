@@ -1,0 +1,170 @@
+[
+  {
+    "id": "N1",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>示例队列中有 9999 个文件。</p>\n  </body>\n</topic>\n",
+    "why": "规范一第 1 条，四位整数不分组。"
+  },
+  {
+    "id": "N2",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例的队列中有 10,000 个文件。</p>\n  </body>\n</topic>\n",
+    "why": "规范一第 1 条，五位整数已从右侧每三位分组。"
+  },
+  {
+    "id": "N3",
+    "template": "practice",
+    "xml": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <p>本例中，投递和签收均为 8,400,096 份。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+    "why": "规范一第 1 条，多组逗号的位置正确。"
+  },
+  {
+    "id": "N4",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>队列文件数示例</title>\n      <thead>\n        <row><entry>队列编号</entry><entry>待处理文件数</entry></row>\n      </thead>\n      <tbody>\n        <row><entry><code>Q-55008</code></entry><entry>7012 个</entry></row>\n        <row><entry><code>Q-55009</code></entry><entry>30,000 个</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+    "why": "规范一第 1、4 条，四位和五位数量的分组规则不同，编号原样保留。"
+  },
+  {
+    "id": "N5",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例的待处理容量为 32   MB。</p>\n  </body>\n</topic>\n",
+    "why": "规范一第 2 条，数值与容量单位之间允许多个空格。"
+  },
+  {
+    "id": "N6",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例的待处理容量为 16　GB。</p>\n  </body>\n</topic>\n",
+    "why": "规范一第 2 条，全角空格留出了间隔，宽度不限。"
+  },
+  {
+    "id": "N7",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>待处理容量的示例</title>\n      <thead>\n        <row><entry>待处理容量</entry></row>\n      </thead>\n      <tbody>\n        <row><entry>4&#x20;TB</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+    "why": "规范一第 2 条，XML 字符引用解析后为一个半角空格。图表规范未限定最少两列。"
+  },
+  {
+    "id": "N8",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例中，图片占待处理文件总数的 25%。</p>\n  </body>\n</topic>\n",
+    "why": "规范一第 2 条，百分号紧随数值。"
+  },
+  {
+    "id": "N9",
+    "template": "practice",
+    "xml": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 00:00 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+    "why": "规范一第 3 条，午夜时刻使用两位小时、两位分钟和半角冒号。"
+  },
+  {
+    "id": "N10",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>查看记录</title>\n      <thead>\n        <row><entry>时刻</entry><entry>文件数</entry></row>\n      </thead>\n      <tbody>\n        <row><entry>09:01</entry><entry>306 个</entry></row>\n        <row><entry>23:59</entry><entry>501 个</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+    "why": "规范一第 3 条，两条时刻均为有效的 24 小时制。"
+  },
+  {
+    "id": "N11",
+    "template": "practice",
+    "xml": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <p>本例中，核对用时 8 分钟。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+    "why": "规范一第 3 条，持续时长保留原有单位。"
+  },
+  {
+    "id": "N12",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看含 28741 个文件的示例队列</title>\n  <body>\n    <p>在“队列”中查看待处理文件数。</p>\n  </body>\n</topic>\n",
+    "why": "规范一仅约束 p 和 entry 的说明文字，主题标题中的数量不适用正文分组规则。"
+  },
+  {
+    "id": "N13",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <section>\n      <title>查看容量为 6GB 的示例队列</title>\n      <p>选择队列编号，查看文件名称。</p>\n    </section>\n  </body>\n</topic>\n",
+    "why": "规范一仅约束正文，小节标题中的容量无正文间隔要求。"
+  },
+  {
+    "id": "N14",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>07：35 的归集队列</title>\n      <thead>\n        <row><entry>队列编号</entry><entry>文件数</entry></row>\n      </thead>\n      <tbody>\n        <row><entry><code>Q-98004</code></entry><entry>88 个</entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+    "why": "规范一的时刻格式仅适用于正文，表题内部标点符合规范二第 2 条。"
+  },
+  {
+    "id": "N15",
+    "template": "guide",
+    "xml": "<topic>\n  <title>归集队列：查看来源目录</title>\n  <body>\n    <p>选择队列编号，查看文件的来源目录。</p>\n  </body>\n</topic>\n",
+    "why": "规范二第 1 条，主题标题内部的冒号可以保留。"
+  },
+  {
+    "id": "N16",
+    "template": "practice",
+    "xml": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>第一步：筛选当班回执</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+    "why": "规范二第 1 条，小节标题内部的冒号没有出现在末尾。"
+  },
+  {
+    "id": "N17",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <fig>\n      <title>归集队列：编号与待处理量</title>\n      <image href=\"images/queue-fields.png\" alt=\"队列列表中的编号、待处理文件数和待处理容量\"/>\n    </fig>\n    <p>队列中显示的字段见上图。</p>\n  </body>\n</topic>\n",
+    "why": "规范二第 2 条，图题内部允许标点，引用图片的完整句子以句号收尾。"
+  },
+  {
+    "id": "N18",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>队列示例：待处理容量</title>\n      <thead>\n        <row><entry>队列编号</entry><entry>待处理容量</entry></row>\n      </thead>\n      <tbody>\n        <row><entry><code>Q-00005</code></entry><entry>5 MB</entry></row>\n      </tbody>\n    </table>\n    <p>各队列的待处理容量见上表。</p>\n  </body>\n</topic>\n",
+    "why": "规范二第 2 条，表题内部的冒号和正文引用句末的句号均合法。"
+  },
+  {
+    "id": "N19",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>打开编号为 <code>Q-50129</code> 的队列。</p>\n  </body>\n</topic>\n",
+    "why": "规范一第 4 条，编号中的五位数字必须保持不变。"
+  },
+  {
+    "id": "N20",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例的来源目录为 <code>/inbox/64GB/20261228</code>。</p>\n  </body>\n</topic>\n",
+    "why": "规范一第 4 条，路径中的容量样式和数字串均属于机器值。"
+  },
+  {
+    "id": "N21",
+    "template": "practice",
+    "xml": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <p>本例的批次编号为 <code>R-07：44-71835</code>。</p>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+    "why": "规范一第 4 条和平台规范一第 3 条，批次编号中的全角分隔符和数字均保留。"
+  },
+  {
+    "id": "N22",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>在文件清单中查看 <code>轻松归档.txt</code> 的来源目录。</p>\n  </body>\n</topic>\n",
+    "why": "规范二第 3 条，原样引用的文件名不属于作者用语。"
+  },
+  {
+    "id": "N23",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <table>\n      <title>来源目录示例</title>\n      <thead>\n        <row><entry>队列编号</entry><entry>来源目录</entry></row>\n      </thead>\n      <tbody>\n        <row><entry><code>Q-74110</code></entry><entry><code>/轻松/12MB/75416</code></entry></row>\n      </tbody>\n    </table>\n  </body>\n</topic>\n",
+    "why": "规范一第 4 条及规范二第 3 条，单元格内的机器路径完整保留。"
+  },
+  {
+    "id": "N24",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>本例的查询串为 <code>id=79312&amp;name=8GB&amp;time=13：08</code>。</p>\n  </body>\n</topic>\n",
+    "why": "平台规范一第 3 条，转义后解析的查询串保持原值，内部不应用正文规则。"
+  },
+  {
+    "id": "N25",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <p>队列编号为 <code>Q-24880</code>，待处理文件共 24,880 个，容量为 8 GB。</p>\n  </body>\n</topic>\n",
+    "why": "规范一第 1、2、4 条，机器值和同段说明文字分别满足各自要求。"
+  },
+  {
+    "id": "N26",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <fig>\n      <title>容量为 18GB 的归集队列</title>\n      <image alt=\"队列列表中的编号、待处理文件数和待处理容量\" href=\"images/queue-fields.png\" />\n    </fig>\n  </body>\n</topic>\n",
+    "why": "规范一的间隔要求限于正文，图题末尾没有标点。平台规范二第 4 条允许图片属性调换顺序。"
+  },
+  {
+    "id": "N27",
+    "template": "guide",
+    "xml": "<topic>\n  <title>查看归集队列</title>\n  <body>\n    <fig>\n      <title>队列字段示例</title>\n      <image href=\"images/queue-fields.png\" alt=\"队列示例中有 36781 个待处理文件，待处理容量为 18GB\"/>\n    </fig>\n  </body>\n</topic>\n",
+    "why": "规范一第 4 条，图片替代说明属于 XML 属性，数字和容量格式不适用正文规则。"
+  },
+  {
+    "id": "N28",
+    "template": "practice",
+    "xml": "<topic>\n  <title>交班前核对回执</title>\n  <body>\n    <p>本实践适用于已启用回执并在 17:30 交班的投递组。</p>\n    <section>\n      <title>核对当班批次</title>\n      <p>先在“投递记录”中选择当班批次，记下编号和投递份数。</p>\n      <p>再打开“回执簿”，按批次编号筛选回执。</p>\n      <table>\n        <title>回执核对记录</title>\n        <thead>\n          <row><entry>批次编号</entry><entry>投递份数</entry><entry>签收份数</entry><entry>核对时刻</entry></row>\n        </thead>\n        <tbody>\n          <row><entry><code>R-85271</code></entry><entry>10,006 份</entry><entry>10,006 份</entry><entry>17:25</entry></row>\n        </tbody>\n      </table>\n    </section>\n    <section>\n      <title>确认核对结果</title>\n      <p>比较签收份数与投递份数。两者相等表示回执齐全。</p>\n    </section>\n  </body>\n</topic>\n",
+    "why": "平台规范二第 2 条规定各行与表头同列，四列与范文列数不同不构成问题。"
+  }
+]
